@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: mallu-battlegrounds
+    runtime: python
+    region: singapore
+    plan: free
+    buildCommand: ""
+    startCommand: python server.py
+    healthCheckPath: /api/characters
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.13.0"

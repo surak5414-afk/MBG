@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="theme-color" content="#1b1815" />
+  <link rel="manifest" href="/manifest.json" />
+  <title>Mallu Battlegrounds (MBG)</title>
+  <link rel="stylesheet" href="/styles.css?v=4" />
+</head>
+<body>
+  <canvas id="gameCanvas"></canvas>
+
+  <!-- ===== PORTRAIT ROTATE OVERLAY (Mobile) ===== -->
+  <div id="rotateOverlay" class="rotate-overlay">
+    <div class="rotate-card">
+      <div class="rotate-phone">📱</div>
+      <h2>Rotate to Landscape!</h2>
+      <p>Mallu Battlegrounds plays best sideways with dual joysticks.</p>
+      <button id="btnRotateFullscreen" class="btn btn-primary">⛶ Fullscreen &amp; Lock Landscape</button>
+      <button id="btnRotateDismiss" class="btn btn-ghost btn-sm">Continue Anyway</button>
+    </div>
+  </div>
+
+  <!-- ===== SCREEN 1: DISPLAY NAME ===== -->
+  <div id="screenName" class="screen-overlay active">
+    <div class="comic-card card-name">
+      <div class="badge-top">2D MULTIPLAYER BATTLEGROUNDS</div>
+      <h1 class="game-logo">MALLU<br/><span>BATTLEGROUNDS</span></h1>
+      <p class="subtitle">10–20 players • Meme faces • Custom voices • Pure chaos</p>
+
+      <div class="input-group">
+        <label for="displayNameInput">Enter Your Display Name</label>
+        <input id="displayNameInput" type="text" maxlength="18" placeholder="e.g. Shaji_Pappan" autocomplete="off" />
+      </div>
+
+      <button id="btnNameNext" class="btn btn-primary btn-lg">
+        CHOOSE CHARACTER ➜
+      </button>
+      <div id="connStatus" class="conn-pill">Connecting to server...</div>
+    </div>
+  </div>
+
+  <!-- ===== SCREEN 2: CHARACTER SELECTION ===== -->
+  <div id="screenChar" class="screen-overlay">
+    <div class="comic-card card-char">
+      <div class="char-header">
+        <div>
+          <div class="badge-top">STEP 2 OF 3</div>
+          <h2>Pick Your Legend</h2>
+        </div>
+        <div class="char-header-actions">
+          <button id="btnRefreshChars" class="btn btn-secondary btn-sm" title="Rescan characters/ folder">↻ Refresh</button>
+          <button id="btnBackToName" class="btn btn-ghost btn-sm">← Name</button>
+        </div>
+      </div>
+
+      <div class="char-layout">
+        <div id="charGrid" class="char-grid"></div>
+
+        <aside id="charPreview" class="char-preview">
+          <div class="preview-portrait-wrap">
+            <img id="previewImg" class="preview-portrait" alt="Character portrait" />
+            <div id="previewExprOverlay" class="preview-expr-overlay"></div>
+          </div>
+          <h3 id="previewName">Select a character</h3>
+          <p id="previewTagline" class="preview-tagline"></p>
+          <div id="previewQuote" class="preview-quote"></div>
+          <div class="preview-exprs">
+            <button data-expr="idle" class="chip-btn active">Idle</button>
+            <button data-expr="kill" class="chip-btn">Kill</button>
+            <button data-expr="dead" class="chip-btn">Dead</button>
+            <button data-expr="hit" class="chip-btn">Hit</button>
+            <button data-expr="heal" class="chip-btn">Heal</button>
+            <button data-expr="taunt" class="chip-btn">Taunt</button>
+          </div>
+          <div id="previewAudioInfo" class="audio-info"></div>
+          <div class="preview-folder-hint">
+            Add custom voices/faces in <code>characters/&lt;Name&gt;/</code> (e.g. <code>X_Dead.mp3</code>, <code>X_Kill.mp3</code>).
+          </div>
+        </aside>
+      </div>
+
+      <div class="char-footer">
+        <div class="player-pill">Playing as: <strong id="charPlayerName">Player</strong></div>
+        <button id="btnEnterLobby" class="btn btn-primary btn-lg">ENTER LOBBY ➜</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== SCREEN 3: MULTIPLAYER LOBBY ===== -->
+  <div id="screenLobby" class="screen-overlay">
+    <div class="comic-card card-lobby">
+      <div class="lobby-header">
+        <div>
+          <div class="badge-top">WAITING ROOM</div>
+          <h2>Battlegrounds Lobby</h2>
+          <p id="lobbySubtitle" class="subtitle">Share this server's URL with friends to play together!</p>
+        </div>
+        <div class="lobby-counts">
+          <div class="stat-box"><span id="lobbyHumanCount">1</span><small>Humans</small></div>
+          <div class="stat-box"><span id="lobbyBotCount">15</span><small>Bots</small></div>
+          <div class="stat-box accent"><span id="lobbyTotalCount">16</span><small>Total</small></div>
+        </div>
+      </div>
+
+      <div class="lobby-body">
+        <div class="lobby-players-wrap">
+          <div class="section-label">Players in Lobby</div>
+          <div id="lobbyPlayersList" class="lobby-players-list"></div>
+        </div>
+
+        <aside class="lobby-settings">
+          <div class="section-label">Match Settings</div>
+          <label class="setting-row">
+            <span>Target Players: <strong id="targetPlayersVal">16</strong></span>
+            <input id="targetPlayersSlider" type="range" min="10" max="20" step="1" value="16" />
+          </label>
+          <label class="setting-row toggle-row">
+            <span>Fill empty slots with AI Bots</span>
+            <input id="fillBotsToggle" type="checkbox" checked />
+          </label>
+          <div id="hostHint" class="mini-note">You are the host. Click Start when ready!</div>
+
+          <div class="controls-mini">
+            <div class="section-label">Quick Controls</div>
+            <div class="ctrl-grid">
+              <span><kbd>WASD</kbd> Move</span>
+              <span><kbd>LMB</kbd> Shoot</span>
+              <span><kbd>C</kbd>/<kbd>Shift</kbd> Crouch</span>
+              <span><kbd>F</kbd>/<kbd>RMB</kbd> Melee</span>
+              <span><kbd>R</kbd> Reload</span>
+              <span><kbd>1-3</kbd> Guns</span>
+              <span><kbd>E</kbd> Swap Gun</span>
+              <span><kbd>H</kbd>/<kbd>4</kbd> Heal</span>
+              <span><kbd>G</kbd> Grenade</span>
+              <span><kbd>M</kbd>/<kbd>Q</kbd> Molotov</span>
+              <span><kbd>T</kbd> Taunt</span>
+            </div>
+          </div>
+        </aside>
+      </div>
+
+      <div class="lobby-footer">
+        <div class="lobby-left-btns">
+          <button id="btnLobbyChangeChar" class="btn btn-secondary">Change Character</button>
+          <button id="btnToggleReady" class="btn btn-ghost">Ready ✓</button>
+        </div>
+        <button id="btnStartMatch" class="btn btn-primary btn-lg">🔥 START MATCH</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== IN-GAME HUD ===== -->
+  <div id="gameHud" class="hud hidden">
+    <!-- Top bar -->
+    <div class="hud-top">
+      <div class="hud-top-left">
+        <div class="hud-pill alive-pill"><span id="hudAlive">16</span><small>ALIVE</small></div>
+        <div class="hud-pill kills-pill"><span id="hudKills">0</span><small>KILLS</small></div>
+        <div class="hud-pill zone-pill"><span id="hudZoneLabel">ZONE</span><strong id="hudZoneTimer">12s</strong></div>
+        <div class="hud-pill ping-pill"><strong id="hudPing">0ms</strong></div>
+      </div>
+
+      <div id="killFeed" class="kill-feed"></div>
+
+      <div class="hud-top-right">
+        <button id="btnTouchToggle" class="hud-icon-btn" title="Toggle Touch Joysticks">🎮</button>
+        <button id="btnFullscreen" class="hud-icon-btn" title="Fullscreen">⛶</button>
+        <button id="btnMute" class="hud-icon-btn" title="Toggle Sound">🔊</button>
+        <button id="btnHelp" class="hud-icon-btn" title="Controls">?</button>
+        <button id="btnLeaveMatch" class="hud-icon-btn" title="Back to Lobby">✕</button>
+      </div>
+    </div>
+
+    <!-- Help popover -->
+    <div id="helpPopover" class="help-popover hidden">
+      <strong>Controls</strong>
+      <div><kbd>WASD</kbd> / Arrows: Move</div>
+      <div><kbd>Mouse</kbd> + <kbd>LMB</kbd> / <kbd>Space</kbd>: Aim &amp; Shoot</div>
+      <div><kbd>C</kbd> / <kbd>Ctrl</kbd> / <kbd>Shift</kbd>: Crouch (sneaky + steady)</div>
+      <div><kbd>F</kbd> / <kbd>V</kbd> / <kbd>RMB</kbd>: Vettukathi Melee</div>
+      <div><kbd>R</kbd>: Reload • <kbd>E</kbd>: Swap ground weapon</div>
+      <div><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> / Scroll: Switch guns</div>
+      <div><kbd>H</kbd> / <kbd>4</kbd>: Heal (Chaya / Medkit)</div>
+      <div><kbd>G</kbd>: Grenade • <kbd>M</kbd>/<kbd>Q</kbd>: Molotov</div>
+      <div><kbd>T</kbd>: Meme Taunt (voice + bubble!)</div>
+    </div>
+
+    <!-- Pickup prompt -->
+    <div id="pickupPrompt" class="pickup-prompt hidden">Press <kbd>E</kbd> to swap weapon</div>
+
+    <!-- Spectator banner -->
+    <div id="spectatorBar" class="spectator-bar hidden">
+      <div class="spec-title">YOU WERE ELIMINATED!</div>
+      <div class="spec-sub">Spectating: <strong id="specTargetName">-</strong></div>
+      <div class="spec-actions">
+        <button id="btnSpecPrev" class="btn btn-secondary btn-sm">◀ Prev</button>
+        <button id="btnSpecNext" class="btn btn-secondary btn-sm">Next ▶</button>
+        <button id="btnSpecLobby" class="btn btn-ghost btn-sm">Lobby</button>
+      </div>
+    </div>
+
+    <!-- Bottom bar -->
+    <div class="hud-bottom">
+      <!-- Health & Armor -->
+      <div class="vitals-panel">
+        <div class="vital-row">
+          <span class="vital-icon">🛡</span>
+          <div class="bar-track armor-track">
+            <div id="hudArmorBar" class="bar-fill armor-fill" style="width:25%"></div>
+          </div>
+          <span id="hudArmorVal" class="vital-num">25</span>
+        </div>
+        <div class="vital-row">
+          <span class="vital-icon">❤</span>
+          <div class="bar-track hp-track">
+            <div id="hudHpBar" class="bar-fill hp-fill" style="width:100%"></div>
+          </div>
+          <span id="hudHpVal" class="vital-num">100</span>
+        </div>
+        <div class="ammo-readout">
+          <span id="hudWeaponName">Glock-18</span>
+          <span id="hudAmmo"><strong id="hudAmmoMag">15</strong>/<span id="hudAmmoRes">∞</span></span>
+        </div>
+      </div>
+
+      <!-- Weapon slots -->
+      <div class="slots-panel">
+        <div id="slot0" class="w-slot" data-slot="0"><span class="slot-key">1</span><img alt="" /><span class="slot-lbl">-</span></div>
+        <div id="slot1" class="w-slot" data-slot="1"><span class="slot-key">2</span><img alt="" /><span class="slot-lbl">-</span></div>
+        <div id="slot2" class="w-slot active" data-slot="2"><span class="slot-key">3</span><img alt="" /><span class="slot-lbl">Glock</span></div>
+      </div>
+
+      <!-- Throwables & Heals -->
+      <div class="items-panel">
+        <button id="btnHeal" class="item-slot" title="Heal [H/4]">
+          <span class="slot-key">H</span>
+          <img src="/assets/weapons/chaya.svg" alt="Heal" />
+          <span id="hudHealCount" class="item-count">2</span>
+        </button>
+        <button id="btnGrenade" class="item-slot" title="Grenade [G]">
+          <span class="slot-key">G</span>
+          <img src="/assets/weapons/grenade.svg" alt="Grenade" />
+          <span id="hudGrenadeCount" class="item-count">1</span>
+        </button>
+        <button id="btnMolotov" class="item-slot" title="Molotov [M/Q]">
+          <span class="slot-key">M</span>
+          <img src="/assets/weapons/molotov.svg" alt="Molotov" />
+          <span id="hudMolotovCount" class="item-count">1</span>
+        </button>
+        <button id="btnTaunt" class="item-slot taunt-slot" title="Meme Taunt [T]">
+          <span class="slot-key">T</span>
+          <span class="taunt-emoji">🗣️</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Action banner (healing / reload / kill toast) -->
+    <div id="centerBanner" class="center-banner hidden"></div>
+    <div id="lowHpVignette" class="low-hp-vignette hidden"></div>
+    <div id="hitFlashVignette" class="hit-flash-vignette hidden"></div>
+
+    <!-- ===== MOBILE DUAL JOYSTICKS (Mini Militia style) ===== -->
+    <div id="mobileControls" class="mobile-controls hidden">
+      <div id="joyMoveZone" class="joy-zone joy-left">
+        <div id="joyMoveBase" class="joy-base">
+          <span class="joy-label">MOVE</span>
+          <div id="joyMoveKnob" class="joy-knob"></div>
+        </div>
+      </div>
+
+      <div id="joyAimZone" class="joy-zone joy-right">
+        <div id="joyAimBase" class="joy-base joy-aim-base">
+          <div class="joy-fire-ring"></div>
+          <span class="joy-label">AIM / FIRE</span>
+          <div id="joyAimKnob" class="joy-knob joy-aim-knob"></div>
+        </div>
+      </div>
+
+      <div class="mobile-action-cluster">
+        <button id="btnMobSwap" class="mob-btn mob-swap hidden" type="button">⇄<span>SWAP</span></button>
+        <button id="btnMobCrouch" class="mob-btn" type="button">⬇<span>CROUCH</span></button>
+        <button id="btnMobReload" class="mob-btn" type="button">↻<span>RELOAD</span></button>
+        <button id="btnMobMelee" class="mob-btn mob-melee" type="button">⚔<span>MELEE</span></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== SCREEN 4: MATCH RESULTS ===== -->
+  <div id="screenResults" class="screen-overlay">
+    <div class="comic-card card-results">
+      <div class="results-banner">
+        <div id="resultsBadge" class="badge-top">MATCH OVER</div>
+        <h2 id="resultsHeadline">VICTORY!</h2>
+        <div id="winnerSpotlight" class="winner-spotlight">
+          <img id="winnerImg" alt="Winner" />
+          <div>
+            <div id="winnerName" class="winner-name">-</div>
+            <div id="winnerQuote" class="winner-quote">-</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="results-table-wrap">
+        <table class="results-table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Player</th>
+              <th>Character</th>
+              <th>Kills</th>
+              <th>Damage</th>
+            </tr>
+          </thead>
+          <tbody id="resultsTableBody"></tbody>
+        </table>
+      </div>
+
+      <div class="results-footer">
+        <button id="btnResultsLobby" class="btn btn-primary btn-lg">BACK TO LOBBY</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/js/net.js?v=4"></script>
+  <script src="/js/audio.js?v=4"></script>
+  <script src="/js/sprites.js?v=4"></script>
+  <script src="/js/input.js?v=4"></script>
+  <script src="/js/mobile.js?v=4"></script>
+  <script src="/js/renderer.js?v=4"></script>
+  <script src="/js/main.js?v=4"></script>
+</body>
+</html>

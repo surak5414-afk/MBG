@@ -1,0 +1,17 @@
+{
+  "name": "Sura",
+  "tagline": "Tharanam Thaa enikku Thrissur veenam",
+  "shirtColor": "#27ae60",
+  "munduColor": "#fef9e7",
+  "accentColor": "#16a085",
+  "quotes": {
+    "spawn": ["Kalyani... njan vannu!", "Innu enikku vendi alla, snehathinu vendi!", "Chumma aarelum adikkamo?"],
+    "kill": ["Sorry chetta, kayyinnu poyi!", "Kalyani kando ithu?", "Ayyo njanano konnathu?", "Chumma oru luck!"],
+    "dead": ["Kalyani... tata!", "Enikku ithu thanne venam!", "Sneham oru shalyam aanu!", "Ayyo ente mundu!"],
+    "hit": ["Ente heart pole vedanikkunnu!", "Vennam... adikkalle!", "Paavam aanu njan!"],
+    "lowhp": ["Kalyani... koode nilkku!", "Ente life povunnu!", "Oru chaya kittumo?"],
+    "heal": ["Manassinu samadhanam!", "Chaya super aanu!", "Ini pedikkan illa!"],
+    "taunt": ["Oru paattu paadatte?", "Ente manassu thakarnnu!", "Njan onnum marannittilla!"],
+    "win": ["Kalyani, njan jayichu!", "Njan ippo hero aayi!", "Pattalam Ramanan!"]
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "name": "Tachapan",
+  "tagline": "Street-smart trickster with zero chill.",
+  "shirtColor": "#e74c3c",
+  "munduColor": "#fdfefe",
+  "accentColor": "#f1c40f",
+  "quotes": {
+    "spawn": ["Ente swantham zone!", "Kathi edukkatte?", "Full power da!"],
+    "kill": ["Easy money mone!", "Ninne tholpikkan paadillalo!", "GG machane!", "Next aara?"],
+    "dead": ["Lag aayi da! Satyam!", "Mouse work cheythilla!", "Hacker aanu ivan!", "Ayyo scene!"],
+    "hit": ["Che! Touch aayi!", "Veedum adicho?", "Ninte timing kollam!"],
+    "lowhp": ["Odu Dinesha odu!", "Save me machane!", "Ee match vittilla!"],
+    "heal": ["Fresh aayi!", "Ready for round 2!", "Oru parotta koodi venam!"],
+    "taunt": ["Noob aanoda?", "1v1 vaada!", "Ninne kondu pattilla!"],
+    "win": ["King of MBG!", "Aarada hero?", "Ez win machane!"]
+  }
+}

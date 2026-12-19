@@ -1,0 +1,11 @@
+run = "python server.py"
+entrypoint = "server.py"
+modules = ["python-3.11"]
+
+[deployment]
+run = ["python", "server.py"]
+deploymentTarget = "cloudrun"
+
+[[ports]]
+localPort = 8080
+externalPort = 80

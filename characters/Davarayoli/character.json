@@ -1,0 +1,17 @@
+{
+  "name": "Davarayoli",
+  "tagline": "Chodichu poyavan Oombi !",
+  "shirtColor": "#2980b9",
+  "munduColor": "#f4ecf7",
+  "accentColor": "#e67e22",
+  "quotes": {
+    "spawn": ["Gafoorka dosth!", "Boat ethi mone!", "Keralam muzhuvan nammude!"],
+    "kill": ["Shubham!", "Shortcutil koodi poyi!", "Kittiyo? Ithaanu deal!", "Dosthinte power!"],
+    "dead": ["Boat mungipoyi!", "Ayyo Gafoorka!", "Ithu Dubai alla da!", "Veedum poyi!"],
+    "hit": ["Eda chathichallo!", "Deal cancel aayi!", "Koode ninnu adikkano?"],
+    "lowhp": ["Swim cheythu pokam!", "Rescue boat evide?", "Danger signal!"],
+    "heal": ["Pudhiya energy!", "Deal back on!", "Chaya super dosth!"],
+    "taunt": ["Visa shariyakkam!", "Ticket edukku mone!", "Gafoorka style!"],
+    "win": ["World tour confirm!", "Dubai ticket ready!", "Number 1 dosth!"]
+  }
+}

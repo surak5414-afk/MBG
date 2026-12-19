@@ -8,6 +8,7 @@ class GameRenderer {
     this.charMap = {};
     this.camX = 1300;
     this.camY = 1300;
+    this.camScale = 1.0;
     this.shake = 0;
     this.particles = [];
     this.floaters = [];
@@ -135,10 +136,26 @@ class GameRenderer {
     }
   }
 
+  // Weapon-based dynamic zoom (lower scale = zoomed OUT farther!)
+  // Order: Shotgun / UZI (closest) < MP5 < AR (moderate) < Bazooka/RPG < AWP Sniper (farthest)
+  _getWeaponZoom(weaponId) {
+    switch (weaponId) {
+      case "shotgun": return { scale: 1.12, lookAhead: 18 };
+      case "uzi":     return { scale: 1.08, lookAhead: 24 };
+      case "pistol":  return { scale: 1.06, lookAhead: 28 };
+      case "mp5":     return { scale: 1.02, lookAhead: 36 };
+      case "ak47":    return { scale: 0.88, lookAhead: 68 };
+      case "m4":      return { scale: 0.86, lookAhead: 74 };
+      case "bazooka": return { scale: 0.74, lookAhead: 112 };
+      case "awp":     return { scale: 0.58, lookAhead: 175 };
+      default:        return { scale: 0.96, lookAhead: 36 };
+    }
+  }
+
   getPlayerScreenPos(player) {
     return {
-      x: this.width / 2 + (player.x - this.camX),
-      y: this.height / 2 + (player.y - this.camY),
+      x: this.width / 2 + (player.x - this.camX) * this.camScale,
+      y: this.height / 2 + (player.y - this.camY) * this.camScale,
     };
   }
 
@@ -192,9 +209,21 @@ class GameRenderer {
       drawPlayers.find((p) => p.alive) ||
       drawPlayers[0];
 
+    // Smooth dynamic zoom based on equipped firearm!
+    const mobileFactor = this.height < 520 ? 0.82 : 1.0;
+    const zInfo = focusPlayer && focusPlayer.alive
+      ? this._getWeaponZoom(focusPlayer.weapon)
+      : { scale: 0.88, lookAhead: 0 };
+    const targetScale = zInfo.scale * mobileFactor;
+    this.camScale += (targetScale - this.camScale) * 0.085;
+
     if (focusPlayer) {
-      this.camX += (focusPlayer.x - this.camX) * 0.28;
-      this.camY += (focusPlayer.y - this.camY) * 0.28;
+      // Subtle look-ahead downrange for longer-range weapons (AR / RPG / Sniper)
+      const la = focusPlayer.alive ? zInfo.lookAhead : 0;
+      const targetX = focusPlayer.x + Math.cos(focusPlayer.angle) * la;
+      const targetY = focusPlayer.y + Math.sin(focusPlayer.angle) * la;
+      this.camX += (targetX - this.camX) * 0.16;
+      this.camY += (targetY - this.camY) * 0.16;
     }
 
     const sx = (Math.random() - 0.5) * this.shake * 2;
@@ -204,7 +233,9 @@ class GameRenderer {
     ctx.fillStyle = "#316328";
     ctx.fillRect(0, 0, this.width, this.height);
 
-    ctx.translate(this.width / 2 - this.camX + sx, this.height / 2 - this.camY + sy);
+    ctx.translate(this.width / 2 + sx, this.height / 2 + sy);
+    ctx.scale(this.camScale, this.camScale);
+    ctx.translate(-this.camX, -this.camY);
 
     this._drawTerrain(ctx);
     this._drawFires(ctx, state.fires);
@@ -527,7 +558,7 @@ class GameRenderer {
       ctx.strokeStyle = isMe ? "rgba(255, 60, 60, 0.55)" : "rgba(255, 40, 40, 0.35)";
       ctx.lineWidth = isMe ? 2 : 1.5;
       ctx.setLineDash([12, 8]);
-      ctx.beginPath(); ctx.moveTo(28, 0); ctx.lineTo(680, 0); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(28, 0); ctx.lineTo(1150, 0); ctx.stroke();
       ctx.restore();
     }
 

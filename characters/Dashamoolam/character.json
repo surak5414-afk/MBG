@@ -6,9 +6,9 @@
   "accentColor": "#c0392b",
   "quotes": {
     "spawn": ["Enne arinjoode? Njan Dashamoolam!", "Scene contra aakkalle!", "Ithu nammude day aanu!"],
-    "kill": ["Pattiche... poyi irunno!", "Adichu polichu mone!", "Enna oru vibe!", "Over aakiyal ithaanu gathi!"],
-    "dead": ["Ayyo enne konne!", "Njan onnum cheythilla da!", "Ammachi odi vaa!", "Ithentha ingane?"],
-    "hit": ["Ayyo adikkalle!", "Eda nirthu!", "Ithoru cheriya scratch aanu!"],
+    "kill": ["Da Budhijeevi da, Knapa da"],
+    "dead": ["Ellarude edithit idichit ennik ini narakikkan vayya"],
+    "hit": ["Ho shivane"],
     "lowhp": ["Bhaagyam undel rakshapedum!", "Medical college evide?", "Chaya venam ippo!"],
     "heal": ["Ahh... shanthamayi!", "Full charge aayi mone!", "Strong chaya power!"],
     "taunt": ["Vaada nokkam!", "Ninte aalkkar okke evide?", "Mass aanu njan!"],

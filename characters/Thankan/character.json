@@ -6,10 +6,10 @@
   "accentColor": "#e74c3c",
   "quotes": {
     "spawn": ["Pavanayi shavamaayi... pakshe innalla!", "Mission started.", "Target lock cheythu!"],
-    "kill": ["Clean finish!", "Professional work!", "Next target?", "Budget kooti tharanam!"],
+    "kill": ["Ningal Edthda Kunnakale"],
     "dead": ["Pavanayi... shavamaayi!", "Ithu mistake aayi!", "Payment kittiyilla..."],
-    "hit": ["Aaah! Bullet evide ninnu?", "Ithoru tactical wound aanu!", "Backup evide?"],
-    "lowhp": ["Plan B undo?", "Odi raksheppedanam!", "Serious aayittu scene aayi!"],
+    "hit": ["Thankan Chettante Andi"],
+    "lowhp": ["--"],
     "heal": ["Systems online!", "Back in business!", "Still alive!"],
     "taunt": ["Njan oru professional aanu!", "Adukkalle!", "Headshot ready!"],
     "win": ["Mission accomplished!", "Advance cash thaa!", "Undefeated hitman!"]

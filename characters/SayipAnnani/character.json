@@ -6,9 +6,9 @@
   "accentColor": "#e74c3c",
   "quotes": {
     "spawn": ["Vidamattē!", "Innu njan ellavareyum kaanichu tharaam!", "Stage ready aayo?"],
-    "kill": ["Ahaa! Vidamattē!", "Next aaru?", "Enne kalikkalle!", "Dramatic finish!"],
-    "dead": ["Ithu avasanam alla!", "Njan thirichu varum!", "Ayyo ente chilanka!"],
-    "hit": ["Ninne njan vekkilla!", "Dhairiyam undo?", "Kandolum!"],
+    "kill": ["Poda Myre Avante Appante Parri"],
+    "dead": ["😭😭😭😭😭"],
+    "hit": ["Maarada Odeda Kunne. Ayyooo !"],
     "lowhp": ["Kopam koodunnu!", "Vellam thaa!", "Oru break edukkam!"],
     "heal": ["Shakti thirichu vannu!", "Ini kandolum!", "Peace mode off!"],
     "taunt": ["Oru step kaanikkatte?", "Pedichu poyo?", "Vidamattē!"],

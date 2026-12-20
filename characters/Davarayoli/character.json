@@ -6,9 +6,9 @@
   "accentColor": "#e67e22",
   "quotes": {
     "spawn": ["Gafoorka dosth!", "Boat ethi mone!", "Keralam muzhuvan nammude!"],
-    "kill": ["Shubham!", "Shortcutil koodi poyi!", "Kittiyo? Ithaanu deal!", "Dosthinte power!"],
-    "dead": ["Boat mungipoyi!", "Ayyo Gafoorka!", "Ithu Dubai alla da!", "Veedum poyi!"],
-    "hit": ["Eda chathichallo!", "Deal cancel aayi!", "Koode ninnu adikkano?"],
+    "kill": ["Ividuthe ettom valia preshnam ee Tayoli aa"],
+    "dead": ["Chodichu poyavan oombi"],
+    "hit": ["Choodu kerumbo aanallo kunnayum polim okke viriyane"],
     "lowhp": ["Swim cheythu pokam!", "Rescue boat evide?", "Danger signal!"],
     "heal": ["Pudhiya energy!", "Deal back on!", "Chaya super dosth!"],
     "taunt": ["Visa shariyakkam!", "Ticket edukku mone!", "Gafoorka style!"],

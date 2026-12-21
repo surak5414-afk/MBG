@@ -800,33 +800,29 @@ html, body {
 }
 
 .joy-zone {
-  position: absolute;
-  bottom: 0;
-  width: 38vw;
-  max-width: 320px;
-  height: 62vh;
-  max-height: 290px;
-  pointer-events: auto;
-  touch-action: none;
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
 }
-.joy-left { left: 0; }
-.joy-right { right: 0; }
+.joy-left, .joy-right { left: 0; right: 0; }
 
 .joy-base {
-  position: absolute;
-  width: 112px;
-  height: 112px;
+  position: fixed;
+  width: 108px;
+  height: 108px;
   border-radius: 50%;
   background: rgba(255, 248, 231, 0.22);
   border: 3px solid rgba(255, 248, 231, 0.65);
   box-shadow: 0 0 0 2px rgba(27, 24, 21, 0.45), inset 0 0 18px rgba(0, 0, 0, 0.2);
-  bottom: 22px;
-  left: 26px;
+  bottom: 16px;
+  left: 16px;
+  pointer-events: auto;
+  touch-action: none;
   transition: background 0.12s, border-color 0.12s;
 }
 .joy-aim-base {
   left: auto;
-  right: 26px;
+  right: 16px;
   background: rgba(255, 200, 180, 0.2);
 }
 .joy-base.active {
@@ -922,11 +918,18 @@ body.mobile-ui .hud-bottom {
   bottom: 10px;
   transform: translateX(-50%);
   width: auto;
-  max-width: calc(100vw - 310px);
+  max-width: calc(100vw - 268px);
   justify-content: center;
   align-items: flex-end;
-  gap: 8px;
+  gap: 6px;
   flex-wrap: nowrap;
+  z-index: 26;
+}
+body.mobile-ui .slots-panel,
+body.mobile-ui .items-panel {
+  position: relative;
+  z-index: 27;
+  pointer-events: auto;
 }
 body.mobile-ui .vitals-panel {
   position: fixed;

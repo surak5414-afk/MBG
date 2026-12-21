@@ -170,58 +170,31 @@ class MobileControls {
     bindTap(this.btnSwap, () => this.cb.action && this.cb.action("pickup"));
   }
 
-  _placeFloatingBase(zone, base, clientX, clientY) {
-    const rect = zone.getBoundingClientRect();
-    const half = 56;
-    const lx = Math.max(half, Math.min(rect.width - half, clientX - rect.left));
-    const ly = Math.max(half, Math.min(rect.height - half, clientY - rect.top));
-    base.style.position = "absolute";
-    base.style.left = `${lx - half}px`;
-    base.style.top = `${ly - half}px`;
-    base.style.right = "auto";
-    base.style.bottom = "auto";
-    return { ox: rect.left + lx, oy: rect.top + ly };
-  }
-
   _bindJoysticks() {
-    if (!this.moveZone || !this.aimZone) return;
+    if (!this.moveBase || !this.aimBase) return;
 
-    // LEFT STICK: Move (Pointer Events + capture -> works multi-touch, drag outside zone, AND mouse!)
-    this.moveZone.addEventListener("pointerdown", (e) => {
+    // LEFT STICK: Fixed corner pad (never jumps over weapon slots!)
+    this.moveBase.addEventListener("pointerdown", (e) => {
       e.preventDefault();
       e.stopPropagation();
       if (this.move.id !== null) return;
       if (this.cb.onInteract) this.cb.onInteract();
-      try { this.moveZone.setPointerCapture(e.pointerId); } catch {}
-      const center = this._placeFloatingBase(this.moveZone, this.moveBase, e.clientX, e.clientY);
+      try { this.moveBase.setPointerCapture(e.pointerId); } catch {}
+      const rect = this.moveBase.getBoundingClientRect();
       this.move.id = e.pointerId;
-      this.move.ox = center.ox;
-      this.move.oy = center.oy;
+      this.move.ox = rect.left + rect.width / 2;
+      this.move.oy = rect.top + rect.height / 2;
       this.move.active = true;
       this.move.dx = 0;
       this.move.dy = 0;
       this.moveBase.classList.add("active");
+      this._updateMoveFromPoint(e.clientX, e.clientY);
     });
 
-    this.moveZone.addEventListener("pointermove", (e) => {
+    this.moveBase.addEventListener("pointermove", (e) => {
       if (this.move.id !== e.pointerId) return;
       e.preventDefault();
-      const rx = e.clientX - this.move.ox;
-      const ry = e.clientY - this.move.oy;
-      const dist = Math.hypot(rx, ry);
-      const clamped = Math.min(this.maxRadius, dist);
-      const ang = Math.atan2(ry, rx);
-      const kx = Math.cos(ang) * clamped;
-      const ky = Math.sin(ang) * clamped;
-      this.moveKnob.style.transform = `translate(calc(-50% + ${kx}px), calc(-50% + ${ky}px))`;
-      const mag = clamped / this.maxRadius;
-      if (mag < 0.12) {
-        this.move.dx = 0;
-        this.move.dy = 0;
-      } else {
-        this.move.dx = Math.cos(ang) * mag;
-        this.move.dy = Math.sin(ang) * mag;
-      }
+      this._updateMoveFromPoint(e.clientX, e.clientY);
     });
 
     const endMove = (e) => {
@@ -233,45 +206,31 @@ class MobileControls {
       this.moveBase.classList.remove("active");
       this._resetKnob(this.moveBase, this.moveKnob);
     };
-    this.moveZone.addEventListener("pointerup", endMove);
-    this.moveZone.addEventListener("pointercancel", endMove);
-    this.moveZone.addEventListener("lostpointercapture", endMove);
+    this.moveBase.addEventListener("pointerup", endMove);
+    this.moveBase.addEventListener("pointercancel", endMove);
+    this.moveBase.addEventListener("lostpointercapture", endMove);
 
-    // RIGHT STICK: Aim + Auto-Fire (classic Mini Militia dual stick!)
-    this.aimZone.addEventListener("pointerdown", (e) => {
+    // RIGHT STICK: Fixed corner Aim + Auto-Fire pad (Mini Militia style!)
+    this.aimBase.addEventListener("pointerdown", (e) => {
       e.preventDefault();
       e.stopPropagation();
       if (this.aim.id !== null) return;
       if (this.cb.onInteract) this.cb.onInteract();
-      try { this.aimZone.setPointerCapture(e.pointerId); } catch {}
-      const center = this._placeFloatingBase(this.aimZone, this.aimBase, e.clientX, e.clientY);
+      try { this.aimBase.setPointerCapture(e.pointerId); } catch {}
+      const rect = this.aimBase.getBoundingClientRect();
       this.aim.id = e.pointerId;
-      this.aim.ox = center.ox;
-      this.aim.oy = center.oy;
+      this.aim.ox = rect.left + rect.width / 2;
+      this.aim.oy = rect.top + rect.height / 2;
       this.aim.active = true;
       this.aim.firing = false;
       this.aimBase.classList.add("active");
-      this.aimBase.classList.remove("firing");
+      this._updateAimFromPoint(e.clientX, e.clientY);
     });
 
-    this.aimZone.addEventListener("pointermove", (e) => {
+    this.aimBase.addEventListener("pointermove", (e) => {
       if (this.aim.id !== e.pointerId) return;
       e.preventDefault();
-      const rx = e.clientX - this.aim.ox;
-      const ry = e.clientY - this.aim.oy;
-      const dist = Math.hypot(rx, ry);
-      const clamped = Math.min(this.maxRadius, dist);
-      const ang = Math.atan2(ry, rx);
-      const kx = Math.cos(ang) * clamped;
-      const ky = Math.sin(ang) * clamped;
-      this.aimKnob.style.transform = `translate(calc(-50% + ${kx}px), calc(-50% + ${ky}px))`;
-      const mag = clamped / this.maxRadius;
-      if (mag > 0.12) {
-        this.aim.angle = ang;
-      }
-      // Push past 36% radius to auto-fire (inner ring lets you line up AWP shots!)
-      this.aim.firing = mag >= 0.36;
-      this.aimBase.classList.toggle("firing", this.aim.firing);
+      this._updateAimFromPoint(e.clientX, e.clientY);
     });
 
     const endAim = (e) => {
@@ -283,9 +242,46 @@ class MobileControls {
       this.aimBase.classList.remove("firing");
       this._resetKnob(this.aimBase, this.aimKnob);
     };
-    this.aimZone.addEventListener("pointerup", endAim);
-    this.aimZone.addEventListener("pointercancel", endAim);
-    this.aimZone.addEventListener("lostpointercapture", endAim);
+    this.aimBase.addEventListener("pointerup", endAim);
+    this.aimBase.addEventListener("pointercancel", endAim);
+    this.aimBase.addEventListener("lostpointercapture", endAim);
+  }
+
+  _updateMoveFromPoint(clientX, clientY) {
+    const rx = clientX - this.move.ox;
+    const ry = clientY - this.move.oy;
+    const dist = Math.hypot(rx, ry);
+    const clamped = Math.min(this.maxRadius, dist);
+    const ang = Math.atan2(ry, rx);
+    const kx = Math.cos(ang) * clamped;
+    const ky = Math.sin(ang) * clamped;
+    this.moveKnob.style.transform = `translate(calc(-50% + ${kx}px), calc(-50% + ${ky}px))`;
+    const mag = clamped / this.maxRadius;
+    if (mag < 0.12) {
+      this.move.dx = 0;
+      this.move.dy = 0;
+    } else {
+      this.move.dx = Math.cos(ang) * mag;
+      this.move.dy = Math.sin(ang) * mag;
+    }
+  }
+
+  _updateAimFromPoint(clientX, clientY) {
+    const rx = clientX - this.aim.ox;
+    const ry = clientY - this.aim.oy;
+    const dist = Math.hypot(rx, ry);
+    const clamped = Math.min(this.maxRadius, dist);
+    const ang = Math.atan2(ry, rx);
+    const kx = Math.cos(ang) * clamped;
+    const ky = Math.sin(ang) * clamped;
+    this.aimKnob.style.transform = `translate(calc(-50% + ${kx}px), calc(-50% + ${ky}px))`;
+    const mag = clamped / this.maxRadius;
+    if (mag > 0.12) {
+      this.aim.angle = ang;
+    }
+    // Push past 36% radius to auto-fire (inner ring lets you line up AWP shots!)
+    this.aim.firing = mag >= 0.36;
+    this.aimBase.classList.toggle("firing", this.aim.firing);
   }
 
   getInputOverride() {

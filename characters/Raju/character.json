@@ -1,0 +1,17 @@
+{
+  "name": "Raju",
+  "tagline": "Poyi Chaveda Thendi",
+  "shirtColor": "#2c3e50",
+  "munduColor": "#d5d8dc",
+  "accentColor": "#e74c3c",
+  "quotes": {
+    "spawn": ["Pavanayi shavamaayi... pakshe innalla!", "Mission started.", "Target lock cheythu!"],
+    "kill": ["hee hehh hhee hhaee"],
+    "dead": ["Phillipinte parri"],
+    "hit": ["Ividunn noon nee anangi povilla. Pookayikk pooda molakkatha vaali payale"],
+    "lowhp": ["--"],
+    "heal": ["Systems online!", "Back in business!", "Still alive!"],
+    "taunt": ["Njan oru professional aanu!", "Adukkalle!", "Headshot ready!"],
+    "win": ["Mission accomplished!", "Advance cash thaa!", "Undefeated hitman!"]
+  }
+}

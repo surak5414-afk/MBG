@@ -18,6 +18,16 @@ class GameRenderer {
     this.time = 0;
     this.bgPan = 0;
     this.interp = {}; // playerId -> { x, y, angle } for smooth 60 FPS motion
+    this.santaHats = true;
+    this.snowfall = true;
+    this.snowflakes = Array.from({ length: 85 }, () => ({
+      x: Math.random(),
+      y: Math.random(),
+      r: 1.4 + Math.random() * 2.8,
+      s: 0.04 + Math.random() * 0.08,
+      drift: (Math.random() - 0.5) * 0.03,
+      phase: Math.random() * Math.PI * 2,
+    }));
     this.resize();
     window.addEventListener("resize", () => this.resize());
   }
@@ -33,6 +43,15 @@ class GameRenderer {
 
   setMap(mapData) {
     this.map = mapData;
+  }
+
+  setThemeOptions(opts = {}) {
+    if (typeof opts.santaHats === "boolean") this.santaHats = opts.santaHats;
+    if (typeof opts.snowfall === "boolean") this.snowfall = opts.snowfall;
+  }
+
+  _isWinter() {
+    return Boolean(this.map && this.map.theme === "winter");
   }
 
   setCharacters(chars) {
@@ -168,15 +187,17 @@ class GameRenderer {
     this.camX = cx;
     this.camY = cy;
     ctx.save();
-    ctx.fillStyle = "#4b8c3f";
+    ctx.fillStyle = this._isWinter() ? "#b8d5e8" : "#4b8c3f";
     ctx.fillRect(0, 0, this.width, this.height);
     if (this.map) {
       ctx.translate(this.width / 2 - this.camX, this.height / 2 - this.camY);
       this._drawTerrain(ctx);
       this._drawWalls(ctx);
+      this._drawDecor(ctx);
       this._drawTrees(ctx, null);
     }
     ctx.restore();
+    if (this._isWinter() && this.snowfall) this._drawSnowfall(ctx);
   }
 
   render(state, myId, spectateId) {
@@ -230,7 +251,7 @@ class GameRenderer {
     const sy = (Math.random() - 0.5) * this.shake * 2;
 
     ctx.save();
-    ctx.fillStyle = "#316328";
+    ctx.fillStyle = this._isWinter() ? "#b5d2e6" : "#316328";
     ctx.fillRect(0, 0, this.width, this.height);
 
     ctx.translate(this.width / 2 + sx, this.height / 2 + sy);
@@ -242,6 +263,7 @@ class GameRenderer {
     this._drawLoot(ctx, state.loot || []);
     this._drawProps(ctx, state.props || []);
     this._drawWalls(ctx);
+    this._drawDecor(ctx);
 
     // Dead bodies drawn first so living players walk over them
     drawPlayers.filter((p) => !p.alive).forEach((p) => this._drawPlayer(ctx, p, p.id === myId));
@@ -266,6 +288,11 @@ class GameRenderer {
 
     ctx.restore();
 
+    // Ambient snowfall overlay on Winter map (togglable in Settings!)
+    if (this._isWinter() && this.snowfall) {
+      this._drawSnowfall(ctx);
+    }
+
     // Screen-space diegetic indicators
     const me = drawPlayers.find((p) => p.id === myId);
     if (me && me.alive) {
@@ -277,12 +304,13 @@ class GameRenderer {
   _drawTerrain(ctx) {
     const W = this.map.width;
     const H = this.map.height;
-    // Base lush Kerala grass
-    ctx.fillStyle = "#5aa049";
+    const winter = this._isWinter();
+    // Base lush Kerala grass OR crisp snowy winter ground
+    ctx.fillStyle = winter ? "#eaf5fc" : "#5aa049";
     ctx.fillRect(0, 0, W, H);
 
-    // Subtle grass checkerboard grid for clear motion feel
-    ctx.fillStyle = "rgba(255,255,255,0.035)";
+    // Subtle checkerboard grid for clear motion feel
+    ctx.fillStyle = winter ? "rgba(130, 175, 210, 0.14)" : "rgba(255,255,255,0.035)";
     const tile = 130;
     for (let x = 0; x < W; x += tile) {
       for (let y = 0; y < H; y += tile) {
@@ -290,17 +318,16 @@ class GameRenderer {
       }
     }
 
-    // Terrain zones (laterite roads, courtyard tiles, sand, asphalt, ponds)
+    // Terrain zones (laterite roads, courtyard tiles, sand, asphalt, ponds, snow/ice)
     for (const z of this.map.zones) {
-      if (z.type === "road") {
-        ctx.fillStyle = "#c98f5b";
+      if (z.type === "road" || z.type === "snow_road") {
+        ctx.fillStyle = z.type === "snow_road" ? "#c9dce8" : "#c98f5b";
         ctx.fillRect(z.x, z.y, z.w, z.h);
-        ctx.strokeStyle = "#9c6638";
+        ctx.strokeStyle = z.type === "snow_road" ? "#8eb1c9" : "#9c6638";
         ctx.lineWidth = 5;
         ctx.strokeRect(z.x, z.y, z.w, z.h);
-        // Subtle dashed road center
         ctx.save();
-        ctx.strokeStyle = "rgba(255, 240, 200, 0.35)";
+        ctx.strokeStyle = z.type === "snow_road" ? "rgba(255,255,255,0.55)" : "rgba(255, 240, 200, 0.35)";
         ctx.lineWidth = 4;
         ctx.setLineDash([28, 22]);
         ctx.beginPath();
@@ -313,10 +340,10 @@ class GameRenderer {
         }
         ctx.stroke();
         ctx.restore();
-      } else if (z.type === "tile") {
-        ctx.fillStyle = "#e3d6b8";
+      } else if (z.type === "tile" || z.type === "ice_tile") {
+        ctx.fillStyle = z.type === "ice_tile" ? "#d9ecf7" : "#e3d6b8";
         ctx.fillRect(z.x, z.y, z.w, z.h);
-        ctx.strokeStyle = "#b8a682";
+        ctx.strokeStyle = z.type === "ice_tile" ? "#9cc3dc" : "#b8a682";
         ctx.lineWidth = 2;
         for (let tx = z.x; tx <= z.x + z.w; tx += 45) {
           ctx.beginPath(); ctx.moveTo(tx, z.y); ctx.lineTo(tx, z.y + z.h); ctx.stroke();
@@ -324,8 +351,21 @@ class GameRenderer {
         for (let ty = z.y; ty <= z.y + z.h; ty += 45) {
           ctx.beginPath(); ctx.moveTo(z.x, ty); ctx.lineTo(z.x + z.w, ty); ctx.stroke();
         }
-        ctx.strokeStyle = "#7a6a4d";
+        ctx.strokeStyle = z.type === "ice_tile" ? "#5d93b5" : "#7a6a4d";
         ctx.lineWidth = 4;
+        ctx.strokeRect(z.x, z.y, z.w, z.h);
+      } else if (z.type === "ice") {
+        ctx.fillStyle = "#8fd0f2";
+        ctx.fillRect(z.x, z.y, z.w, z.h);
+        ctx.strokeStyle = "rgba(255,255,255,0.65)";
+        ctx.lineWidth = 2;
+        for (let i = 0; i < 6; i++) {
+          const rx = z.x + 30 + (i * 75) % (z.w - 40);
+          const ry = z.y + 30 + (i * 55) % (z.h - 40);
+          ctx.beginPath(); ctx.moveTo(rx - 18, ry - 12); ctx.lineTo(rx + 22, ry + 14); ctx.stroke();
+        }
+        ctx.strokeStyle = "#3a87b8";
+        ctx.lineWidth = 5;
         ctx.strokeRect(z.x, z.y, z.w, z.h);
       } else if (z.type === "sand") {
         ctx.fillStyle = "#e7c98e";
@@ -385,6 +425,8 @@ class GameRenderer {
         ctx.fillStyle = "#9c5f2d";
       } else if (w.kind === "sandbag") {
         ctx.fillStyle = "#c9b385";
+      } else if (w.kind === "snowwall") {
+        ctx.fillStyle = "#f4faff";
       } else if (w.kind === "metal") {
         ctx.fillStyle = "#5c7080";
       } else if (w.kind === "bus") {
@@ -392,7 +434,7 @@ class GameRenderer {
       } else if (w.kind === "monument") {
         ctx.fillStyle = "#c2b8a3";
       } else {
-        ctx.fillStyle = "#b96f4d";
+        ctx.fillStyle = this._isWinter() ? "#b4c9d6" : "#b96f4d";
       }
 
       ctx.fillRect(w.x, w.y, w.w, w.h);
@@ -400,13 +442,19 @@ class GameRenderer {
       ctx.lineWidth = 3;
       ctx.strokeRect(w.x, w.y, w.w, w.h);
 
+      if (this._isWinter() && w.kind !== "border" && w.kind !== "bus") {
+        // Fresh snow cap along top edge of every building/wall
+        ctx.fillStyle = "rgba(255,255,255,0.8)";
+        ctx.fillRect(w.x + 2, w.y + 2, w.w - 4, Math.min(8, w.h * 0.32));
+      }
+
       if (w.kind === "bus") {
         ctx.fillStyle = "#f7e7b4";
         ctx.fillRect(w.x + 6, w.y + 8, w.w - 12, 16);
         ctx.fillStyle = "#1b1815";
         ctx.font = "900 13px 'Trebuchet MS', sans-serif";
         ctx.textAlign = "center";
-        ctx.fillText("KSRTC", w.x + w.w / 2, w.y + 21);
+        ctx.fillText(w.label || "KSRTC", w.x + w.w / 2, w.y + 21);
       } else if (w.kind === "monument") {
         ctx.fillStyle = "#f1c40f";
         ctx.beginPath();
@@ -443,16 +491,27 @@ class GameRenderer {
       ctx.beginPath(); ctx.arc(4, 6, pr.r, 0, Math.PI * 2); ctx.fill();
 
       if (pr.kind === "barrel") {
-        ctx.fillStyle = "#e63946";
+        ctx.fillStyle = this._isWinter() ? "#c0392b" : "#e63946";
         ctx.beginPath(); ctx.arc(0, 0, pr.r, 0, Math.PI * 2); ctx.fill();
         ctx.strokeStyle = "#1b1815"; ctx.lineWidth = 3; ctx.stroke();
-        ctx.fillStyle = "#ffd166";
+        ctx.fillStyle = this._isWinter() ? "#e8f6ff" : "#ffd166";
         ctx.beginPath(); ctx.arc(0, 0, pr.r * 0.48, 0, Math.PI * 2); ctx.fill();
         ctx.fillStyle = "#1b1815";
         ctx.font = "900 13px sans-serif";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText("!", 0, 1);
+      } else if (this._isWinter()) {
+        // Festive wrapped Christmas Gift Box crate!
+        const s = pr.r * 1.8;
+        const alt = pr.id % 2 === 0;
+        ctx.fillStyle = alt ? "#d92b2b" : "#27ae60";
+        ctx.fillRect(-s / 2, -s / 2, s, s);
+        ctx.fillStyle = "#ffd166";
+        ctx.fillRect(-4, -s / 2, 8, s);
+        ctx.fillRect(-s / 2, -4, s, 8);
+        ctx.strokeStyle = "#1b1815"; ctx.lineWidth = 3;
+        ctx.strokeRect(-s / 2, -s / 2, s, s);
       } else {
         const s = pr.r * 1.8;
         ctx.fillStyle = "#c07d3a";
@@ -510,19 +569,27 @@ class GameRenderer {
       const alpha = Math.min(1, f.life * 2.4);
       const pulse = 1 + Math.sin(this.time * 12 + f.id) * 0.05;
       const r = f.r * pulse;
+      const isNitro = f.kind === "nitrogen";
 
       const grad = ctx.createRadialGradient(0, 0, r * 0.1, 0, 0, r);
-      grad.addColorStop(0, `rgba(255, 240, 120, ${0.82 * alpha})`);
-      grad.addColorStop(0.5, `rgba(255, 115, 20, ${0.72 * alpha})`);
-      grad.addColorStop(1, `rgba(200, 30, 10, 0)`);
+      if (isNitro) {
+        grad.addColorStop(0, `rgba(235, 250, 255, ${0.88 * alpha})`);
+        grad.addColorStop(0.5, `rgba(72, 185, 255, ${0.72 * alpha})`);
+        grad.addColorStop(1, `rgba(20, 110, 210, 0)`);
+      } else {
+        grad.addColorStop(0, `rgba(255, 240, 120, ${0.82 * alpha})`);
+        grad.addColorStop(0.5, `rgba(255, 115, 20, ${0.72 * alpha})`);
+        grad.addColorStop(1, `rgba(200, 30, 10, 0)`);
+      }
       ctx.fillStyle = grad;
       ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
 
-      // Dancing flames
       for (let i = 0; i < 8; i++) {
-        const a = (i / 8) * Math.PI * 2 + this.time * 2;
-        const rr = r * 0.55 * (0.5 + 0.5 * Math.sin(this.time * 9 + i * 2.1));
-        ctx.fillStyle = i % 2 === 0 ? `rgba(255,209,102,${alpha})` : `rgba(255,80,30,${alpha})`;
+        const a = (i / 8) * Math.PI * 2 + this.time * (isNitro ? 1.1 : 2);
+        const rr = r * 0.55 * (0.5 + 0.5 * Math.sin(this.time * (isNitro ? 5 : 9) + i * 2.1));
+        ctx.fillStyle = isNitro
+          ? (i % 2 === 0 ? `rgba(230,248,255,${alpha})` : `rgba(80,195,255,${alpha})`)
+          : (i % 2 === 0 ? `rgba(255,209,102,${alpha})` : `rgba(255,80,30,${alpha})`);
         ctx.beginPath();
         ctx.arc(Math.cos(a) * rr, Math.sin(a) * rr, 9 + Math.sin(this.time * 14 + i) * 3, 0, Math.PI * 2);
         ctx.fill();
@@ -674,17 +741,49 @@ class GameRenderer {
       ctx.beginPath(); ctx.arc(0, 4, 9, 0.2, Math.PI - 0.2); ctx.stroke();
     }
 
-    // Red flash overlay on hit
+    // Red flash overlay on hit / icy blue tint when frozen by Liquid Nitrogen
     if (p.hitFlash) {
       ctx.fillStyle = "rgba(255, 45, 45, 0.42)";
+      ctx.fillRect(-headR, -headR, headR * 2, headR * 2);
+    } else if (p.frozen) {
+      ctx.fillStyle = "rgba(80, 195, 255, 0.34)";
       ctx.fillRect(-headR, -headR, headR * 2, headR * 2);
     }
     ctx.restore();
 
     // Thick comic outline around head
-    ctx.strokeStyle = p.onFire ? "#ff6b00" : "#1b1815";
+    ctx.strokeStyle = p.frozen ? "#38bdf8" : (p.onFire ? "#ff6b00" : "#1b1815");
     ctx.lineWidth = 3.2;
     ctx.beginPath(); ctx.arc(0, 0, headR, 0, Math.PI * 2); ctx.stroke();
+
+    // Festive Santa Hat on Winter map (can be disabled in Settings!)
+    if (this._isWinter() && this.santaHats) {
+      ctx.save();
+      ctx.translate(0, -headR + 3);
+      ctx.rotate(-0.12);
+      ctx.fillStyle = "#d92b2b";
+      ctx.strokeStyle = "#1b1815";
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(-headR * 0.85, 2);
+      ctx.quadraticCurveTo(0, -24, headR * 0.95, -6);
+      ctx.lineTo(headR * 0.72, 4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // White fluffy trim
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.roundRect(-headR * 0.92, -3, headR * 1.84, 9, 5);
+      ctx.fill();
+      ctx.stroke();
+      // Bouncy pom-pom
+      ctx.beginPath();
+      ctx.arc(headR * 0.95, -6 + Math.sin(this.time * 8 + p.x * 0.03) * 1.5, 5.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
 
     // Dynamic Expression Overlays!
     if (expr === "dead") {
@@ -877,7 +976,126 @@ class GameRenderer {
     }
   }
 
+  _drawDecor(ctx) {
+    const decor = this.map && this.map.decor;
+    if (!decor || !decor.length) return;
+    const blinkColors = ["#ff4d4d", "#ffd166", "#2ecc71", "#38bdf8", "#f472b6"];
+
+    for (const d of decor) {
+      if (d.kind === "xmastree") {
+        ctx.save();
+        ctx.translate(d.x, d.y);
+        // Shadow
+        ctx.fillStyle = "rgba(0,0,0,0.2)";
+        ctx.beginPath(); ctx.ellipse(10, 14, 72, 58, 0, 0, Math.PI * 2); ctx.fill();
+        // Multi-layer festive pine tree
+        for (const [rad, col] of [[68, "#145a32"], [52, "#1e8449"], [36, "#27ae60"], [20, "#2ecc71"]]) {
+          ctx.fillStyle = col;
+          ctx.strokeStyle = "#0e3d22";
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          for (let i = 0; i < 16; i++) {
+            const a = (i / 16) * Math.PI * 2;
+            const r = i % 2 === 0 ? rad : rad * 0.72;
+            const px = Math.cos(a) * r;
+            const py = Math.sin(a) * r;
+            if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+          }
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        }
+        // Blinking Christmas ornaments!
+        for (let i = 0; i < 12; i++) {
+          const a = (i / 12) * Math.PI * 2;
+          const r = i % 2 === 0 ? 44 : 28;
+          const pulse = 0.65 + 0.35 * Math.sin(this.time * 5 + i);
+          ctx.fillStyle = blinkColors[i % blinkColors.length];
+          ctx.globalAlpha = pulse;
+          ctx.beginPath(); ctx.arc(Math.cos(a) * r, Math.sin(a) * r, 5.5, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+        // Glowing gold star on top
+        ctx.fillStyle = "#ffe066";
+        ctx.strokeStyle = "#1b1815";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        for (let i = 0; i < 10; i++) {
+          const a = (i / 10) * Math.PI * 2 - Math.PI / 2;
+          const r = i % 2 === 0 ? 14 : 6;
+          if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+          else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      } else if (d.kind === "snowman") {
+        ctx.save();
+        ctx.translate(d.x, d.y);
+        ctx.fillStyle = "rgba(0,0,0,0.18)";
+        ctx.beginPath(); ctx.arc(4, 6, 17, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#ffffff";
+        ctx.strokeStyle = "#1b1815";
+        ctx.lineWidth = 2.4;
+        ctx.beginPath(); ctx.arc(0, 0, 16, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        // Red scarf wrap
+        ctx.strokeStyle = "#e63946";
+        ctx.lineWidth = 5;
+        ctx.beginPath(); ctx.arc(0, 0, 11, 0.4, Math.PI - 0.4); ctx.stroke();
+        // Carrot nose
+        ctx.fillStyle = "#ff7f00";
+        ctx.beginPath(); ctx.moveTo(0, -2); ctx.lineTo(14, 1); ctx.lineTo(0, 4); ctx.closePath(); ctx.fill();
+        // Coal eyes
+        ctx.fillStyle = "#1b1815";
+        ctx.beginPath(); ctx.arc(-4, -5, 2, 0, Math.PI * 2); ctx.arc(4, -5, 2, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      } else if (d.kind === "candycane") {
+        ctx.save();
+        ctx.translate(d.x, d.y);
+        ctx.fillStyle = "#ffffff";
+        ctx.strokeStyle = "#1b1815";
+        ctx.lineWidth = 2.4;
+        ctx.beginPath(); ctx.arc(0, 0, 9, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.strokeStyle = "#e63946";
+        ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(-6, -5); ctx.lineTo(6, 5); ctx.stroke();
+        ctx.restore();
+      } else if (d.kind === "lights") {
+        ctx.save();
+        ctx.strokeStyle = "rgba(30,30,30,0.65)";
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(d.x1, d.y1); ctx.lineTo(d.x2, d.y2); ctx.stroke();
+        const steps = 10;
+        for (let i = 1; i < steps; i++) {
+          const t = i / steps;
+          const lx = d.x1 + (d.x2 - d.x1) * t;
+          const ly = d.y1 + (d.y2 - d.y1) * t;
+          const on = Math.sin(this.time * 6 + i * 1.1) > -0.2;
+          ctx.fillStyle = blinkColors[i % blinkColors.length];
+          ctx.globalAlpha = on ? 1 : 0.3;
+          ctx.beginPath(); ctx.arc(lx, ly, on ? 5.5 : 3.5, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.restore();
+      }
+    }
+  }
+
+  _drawSnowfall(ctx) {
+    ctx.save();
+    for (const f of this.snowflakes) {
+      f.y = (f.y + f.s * 0.016 * 1.8) % 1;
+      f.x = (f.x + (f.drift + Math.sin(this.time + f.phase) * 0.012) * 0.016 + 1) % 1;
+      ctx.fillStyle = "rgba(255,255,255,0.82)";
+      ctx.beginPath();
+      ctx.arc(f.x * this.width, f.y * this.height, f.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
   _drawTrees(ctx, focusPlayer) {
+    const winter = this._isWinter();
     for (const tr of this.map.trees) {
       const d = focusPlayer ? Math.hypot(focusPlayer.x - tr.x, focusPlayer.y - tr.y) : 999;
       ctx.save();
@@ -893,30 +1111,50 @@ class GameRenderer {
       ctx.beginPath(); ctx.arc(0, 0, tr.r, 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = "#1b1815"; ctx.lineWidth = 2.5; ctx.stroke();
 
-      // Swaying Kerala coconut palm fronds!
-      const sway = Math.sin(this.time * 1.4 + tr.x * 0.02) * 0.06;
+      const sway = Math.sin(this.time * 1.4 + tr.x * 0.02) * (winter ? 0.03 : 0.06);
       ctx.rotate(sway);
-      for (let i = 0; i < 7; i++) {
-        ctx.save();
-        ctx.rotate((i / 7) * Math.PI * 2);
-        ctx.fillStyle = i % 2 === 0 ? "#2e7d32" : "#3fa34d";
-        ctx.strokeStyle = "#1b3a1e";
-        ctx.lineWidth = 2;
+
+      if (winter) {
+        // Snow-dusted pine tree!
+        for (const [rad, col] of [[46, "#196f3d"], [33, "#229954"], [18, "#ebf5fb"]]) {
+          ctx.fillStyle = col;
+          ctx.strokeStyle = "#14422a";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          for (let i = 0; i < 14; i++) {
+            const a = (i / 14) * Math.PI * 2;
+            const rr = i % 2 === 0 ? rad : rad * 0.72;
+            if (i === 0) ctx.moveTo(Math.cos(a) * rr, Math.sin(a) * rr);
+            else ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+          }
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        }
+      } else {
+        // Swaying Kerala coconut palm fronds!
+        for (let i = 0; i < 7; i++) {
+          ctx.save();
+          ctx.rotate((i / 7) * Math.PI * 2);
+          ctx.fillStyle = i % 2 === 0 ? "#2e7d32" : "#3fa34d";
+          ctx.strokeStyle = "#1b3a1e";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.quadraticCurveTo(28, -14, 58, 0);
+          ctx.quadraticCurveTo(28, 14, 0, 0);
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        }
+        // Little coconuts at center
+        ctx.fillStyle = "#6d4c2f";
         ctx.beginPath();
-        ctx.moveTo(0, 0);
-        ctx.quadraticCurveTo(28, -14, 58, 0);
-        ctx.quadraticCurveTo(28, 14, 0, 0);
+        ctx.arc(-5, -4, 5, 0, Math.PI * 2);
+        ctx.arc(5, -3, 5, 0, Math.PI * 2);
+        ctx.arc(0, 5, 5, 0, Math.PI * 2);
         ctx.fill();
-        ctx.stroke();
-        ctx.restore();
       }
-      // Little coconuts at center
-      ctx.fillStyle = "#6d4c2f";
-      ctx.beginPath();
-      ctx.arc(-5, -4, 5, 0, Math.PI * 2);
-      ctx.arc(5, -3, 5, 0, Math.PI * 2);
-      ctx.arc(0, 5, 5, 0, Math.PI * 2);
-      ctx.fill();
       ctx.restore();
     }
   }

@@ -1,25 +1,30 @@
-// Main client controller for Mallu Battlegrounds (MBG)
+// Main client controller for Mallu Battlegrounds (MBG) - Winter Edition
 (async function () {
   const $ = (id) => document.getElementById(id);
 
   const canvas = $("gameCanvas");
+  const settings = new GameSettings();
   const net = new NetClient();
   const sfx = new SoundEngine();
   const sprites = new SpriteBank();
   const renderer = new GameRenderer(canvas, sprites);
 
   let config = null;
+  let maps = {};
+  let currentMapId = "winter";
   let characters = [];
   let myId = null;
   let myName = localStorage.getItem("mbg_name") || "";
   let myCharId = localStorage.getItem("mbg_char") || "";
   let myReady = false;
-  let currentScreen = "name"; // "name" | "char" | "lobby" | "game" | "results"
+  let currentScreen = "name"; // "name" | "host" | "join" | "char" | "lobby" | "game" | "results"
+  let charReturnScreen = "name";
   let lobbyState = null;
   let gameState = null;
   let spectateId = null;
   let bannerTimeout = null;
   let hitFlashTimer = 0;
+  let hostSelectedMap = "winter";
 
   const input = new InputController(canvas, {
     action: (a, extra) => {
@@ -39,23 +44,52 @@
     },
   });
 
-  const mobile = new MobileControls({
-    action: (a, extra) => {
-      sfx.unlock();
-      if (!myId || !gameState || gameState.phase !== "playing") return;
-      net.send({ t: "action", a, ...(extra || {}) });
+  const mobile = new MobileControls(
+    {
+      action: (a, extra) => {
+        sfx.unlock();
+        if (!myId || !gameState || gameState.phase !== "playing") return;
+        net.send({ t: "action", a, ...(extra || {}) });
+      },
+      onInteract: () => sfx.unlock(),
+      onLayoutDone: () => {
+        syncSettingsUI();
+        mobile.setVisible(currentScreen === "game");
+      },
     },
-    onInteract: () => sfx.unlock(),
-    onToggle: (on) => {
-      mobile.setVisible(currentScreen === "game");
-      showBanner(on ? "Touch Joysticks ON 🎮" : "Keyboard / Mouse Mode", 1100);
-    },
-  });
+    settings
+  );
+
+  // ===== APPLY SETTINGS LIVE =====
+  function applyAllSettings() {
+    sfx.setVolume(settings.get("volume"));
+    sfx.setMuted(settings.get("muted"));
+    sfx.setVoicesEnabled(settings.get("voices"));
+    $("btnMute").textContent = settings.get("muted") ? "🔇" : "🔊";
+    renderer.setThemeOptions({
+      santaHats: settings.get("santaHats"),
+      snowfall: settings.get("snowfall"),
+    });
+    mobile.applySettings();
+    mobile.setVisible(currentScreen === "game");
+  }
+  settings.onChange(applyAllSettings);
+
+  function applyMap(mapId) {
+    const id = maps[mapId] ? mapId : "village";
+    currentMapId = id;
+    renderer.setMap(maps[id]);
+    const isWinter = id === "winter";
+    $("hudMolotovImg").src = isWinter ? "/assets/weapons/liquid_nitrogen.svg" : "/assets/weapons/molotov.svg";
+    $("lobbyThrowLabel").textContent = isWinter ? "LN2" : "Molotov";
+  }
 
   // ===== SCREEN HELPERS =====
   function showScreen(name) {
     currentScreen = name;
     $("screenName").classList.toggle("active", name === "name");
+    $("screenHost").classList.toggle("active", name === "host");
+    $("screenJoin").classList.toggle("active", name === "join");
     $("screenChar").classList.toggle("active", name === "char");
     $("screenLobby").classList.toggle("active", name === "lobby");
     $("screenResults").classList.toggle("active", name === "results");
@@ -84,12 +118,34 @@
     return (c.faces && (c.faces[expr] || c.faces.idle || Object.values(c.faces)[0])) || "";
   }
 
+  function requireName() {
+    const raw = $("displayNameInput").value.trim();
+    if (!raw) {
+      $("displayNameInput").focus();
+      $("displayNameInput").placeholder = "Please type a name!";
+      return false;
+    }
+    myName = raw.slice(0, 18);
+    localStorage.setItem("mbg_name", myName);
+    return true;
+  }
+
+  function updateMenuProfile() {
+    const c = getChar(myCharId);
+    const thumb = getCharThumb(c.id, "idle");
+    if (thumb) $("menuCharThumb").src = thumb;
+    $("menuCharName").textContent = c.name;
+  }
+
   // ===== CONFIG & CHARACTER LOADING =====
   async function loadConfig() {
     const res = await fetch("/api/config", { cache: "no-store" });
     config = await res.json();
-    renderer.setMap(config.map);
+    maps = config.maps || { village: config.map };
+    applyMap(maps.winter ? "winter" : "village");
     applyCharacters(config.characters || []);
+    updateMenuProfile();
+    applyAllSettings();
   }
 
   async function refreshCharacters() {
@@ -98,6 +154,7 @@
     applyCharacters(data.characters || []);
     renderCharGrid();
     updateCharPreview(selectedPreviewExpr);
+    updateMenuProfile();
     if (lobbyState) renderLobby(lobbyState);
   }
 
@@ -111,33 +168,131 @@
     }
   }
 
-  // ===== SCREEN 1: DISPLAY NAME =====
+  // ===== START MENU =====
   $("displayNameInput").value = myName;
-  $("displayNameInput").focus();
 
-  function submitName() {
+  $("btnMenuChar").addEventListener("click", () => {
     sfx.unlock();
-    if (mobile.isTouchDevice) mobile.enterFullscreenLandscape();
-    const raw = $("displayNameInput").value.trim();
-    if (!raw) {
-      $("displayNameInput").focus();
-      $("displayNameInput").placeholder = "Please type a name!";
-      return;
-    }
-    myName = raw.slice(0, 18);
-    localStorage.setItem("mbg_name", myName);
-    $("charPlayerName").textContent = myName;
+    charReturnScreen = "name";
+    $("charPlayerName").textContent = $("displayNameInput").value.trim() || "Player";
     renderCharGrid();
     updateCharPreview("idle");
     showScreen("char");
-  }
-
-  $("btnNameNext").addEventListener("click", submitName);
-  $("displayNameInput").addEventListener("keydown", (e) => {
-    if (e.key === "Enter") submitName();
   });
 
-  // ===== SCREEN 2: CHARACTER SELECT =====
+  $("btnMenuHost").addEventListener("click", () => {
+    sfx.unlock();
+    if (mobile.isTouchDevice) mobile.enterFullscreenLandscape();
+    if (!requireName()) return;
+    if (!$("hostRoomName").value.trim()) $("hostRoomName").value = `${myName}'s Room`;
+    showScreen("host");
+  });
+
+  $("btnMenuJoin").addEventListener("click", () => {
+    sfx.unlock();
+    if (mobile.isTouchDevice) mobile.enterFullscreenLandscape();
+    if (!requireName()) return;
+    $("joinError").classList.add("hidden");
+    net.send({ t: "list_rooms" });
+    showScreen("join");
+  });
+
+  $("btnMenuQuick").addEventListener("click", () => {
+    sfx.unlock();
+    if (mobile.isTouchDevice) mobile.enterFullscreenLandscape();
+    if (!requireName()) return;
+    net.send({ t: "quick_play", name: myName, charId: myCharId, mapId: "winter" });
+  });
+
+  $("btnMenuFullscreen").addEventListener("click", () => {
+    sfx.unlock();
+    mobile.toggleFullscreen();
+  });
+
+  // ===== HOST ROOM SCREEN =====
+  document.querySelectorAll(".map-card").forEach((card) => {
+    card.addEventListener("click", () => {
+      hostSelectedMap = card.dataset.map;
+      document.querySelectorAll(".map-card").forEach((c) => c.classList.toggle("active", c === card));
+      applyMap(hostSelectedMap);
+    });
+  });
+
+  $("hostTargetSlider").addEventListener("input", (e) => {
+    $("hostTargetVal").textContent = e.target.value;
+  });
+  $("btnHostBack").addEventListener("click", () => showScreen("name"));
+  $("btnCreateRoom").addEventListener("click", () => {
+    sfx.unlock();
+    if (!requireName()) return;
+    net.send({
+      t: "host_room",
+      name: myName,
+      charId: myCharId,
+      roomName: $("hostRoomName").value.trim() || `${myName}'s Room`,
+      passcode: $("hostPasscode").value.trim(),
+      mapId: hostSelectedMap,
+      targetPlayers: Number($("hostTargetSlider").value),
+      fillBots: $("hostFillBots").checked,
+    });
+  });
+
+  // ===== JOIN ROOM SCREEN =====
+  function renderRoomsList(rooms) {
+    const wrap = $("roomsList");
+    if (!rooms || !rooms.length) {
+      wrap.innerHTML = `<div class="rooms-empty">No open rooms yet — go back and click HOST GAME!</div>`;
+      return;
+    }
+    wrap.innerHTML = "";
+    rooms.forEach((r) => {
+      const row = document.createElement("div");
+      row.className = "room-row";
+      const mapLabel = r.mapId === "winter" ? "❄️ Winter" : "🌴 Village";
+      const statusLabel = r.phase === "playing" ? "In Match" : "Lobby";
+      row.innerHTML = `
+        <div>
+          <div class="room-row-title">${r.hasPasscode ? "🔒 " : ""}${r.name} <small style="color:#777">(${r.code})</small></div>
+          <div class="room-row-meta">${mapLabel} • ${r.humans}/${r.targetPlayers} players • ${statusLabel}</div>
+        </div>
+        <button class="btn btn-primary btn-sm" ${r.phase === "playing" ? "disabled" : ""}>${r.hasPasscode ? "UNLOCK" : "JOIN"}</button>
+      `;
+      row.querySelector("button").addEventListener("click", () => {
+        sfx.unlock();
+        $("joinCodeInput").value = r.code;
+        if (r.hasPasscode) {
+          const pc = prompt(`Enter passcode for ${r.name} (${r.code}):`) || "";
+          $("joinPassInput").value = pc;
+          net.send({ t: "join_room", name: myName, charId: myCharId, roomCode: r.code, passcode: pc });
+        } else {
+          net.send({ t: "join_room", name: myName, charId: myCharId, roomCode: r.code, passcode: "" });
+        }
+      });
+      wrap.appendChild(row);
+    });
+  }
+
+  $("btnJoinBack").addEventListener("click", () => showScreen("name"));
+  $("btnRefreshRooms").addEventListener("click", () => net.send({ t: "list_rooms" }));
+  $("btnJoinByCode").addEventListener("click", () => {
+    sfx.unlock();
+    const code = $("joinCodeInput").value.trim().toUpperCase();
+    if (!code) {
+      $("joinError").textContent = "Please enter a room code!";
+      $("joinError").classList.remove("hidden");
+      return;
+    }
+    $("joinError").classList.add("hidden");
+    net.send({
+      t: "join_room",
+      name: myName,
+      charId: myCharId,
+      roomCode: code,
+      passcode: $("joinPassInput").value.trim(),
+    });
+  });
+
+  // ===== CHARACTER SELECT =====
   let selectedPreviewExpr = "idle";
 
   function renderCharGrid() {
@@ -163,6 +318,7 @@
         localStorage.setItem("mbg_char", myCharId);
         renderCharGrid();
         updateCharPreview("taunt", true);
+        updateMenuProfile();
       });
       grid.appendChild(tile);
     });
@@ -198,9 +354,7 @@
       b.classList.toggle("active", b.dataset.expr === expr);
     });
 
-    if (playSound) {
-      sfx.playCharacterVoice(c.id, expr, 0.9, null, true);
-    }
+    if (playSound) sfx.playCharacterVoice(c.id, expr, 0.9, null, true);
   }
 
   document.querySelectorAll(".preview-exprs .chip-btn").forEach((btn) => {
@@ -211,22 +365,34 @@
   });
 
   $("btnRefreshChars").addEventListener("click", () => refreshCharacters());
-  $("btnBackToName").addEventListener("click", () => showScreen("name"));
+  $("btnBackToName").addEventListener("click", () => showScreen(charReturnScreen));
   $("btnEnterLobby").addEventListener("click", () => {
     sfx.unlock();
-    if (mobile.isTouchDevice) mobile.enterFullscreenLandscape();
-    net.send({ t: "join", name: myName, charId: myCharId });
-    showScreen("lobby");
+    updateMenuProfile();
+    if (charReturnScreen === "lobby" && myId) {
+      net.send({ t: "profile", charId: myCharId });
+    }
+    showScreen(charReturnScreen);
   });
 
-  // ===== SCREEN 3: LOBBY =====
+  // ===== LOBBY =====
   function renderLobby(data) {
     lobbyState = data;
+    if (data.mapId) applyMap(data.mapId);
+
     const isHost = !myId || data.hostId === myId;
+    $("lobbyRoomCode").textContent = data.roomCode || "----";
+    $("lobbyRoomName").textContent = data.roomName || "Battlegrounds Lobby";
+    const lock = $("lobbyLockBadge");
+    lock.textContent = data.hasPasscode ? "🔒 PASSCODE" : "OPEN";
+    lock.classList.toggle("locked", Boolean(data.hasPasscode));
+
     $("lobbyHumanCount").textContent = data.humanCount;
     $("lobbyBotCount").textContent = data.botCount;
     $("lobbyTotalCount").textContent = data.humanCount + data.botCount;
 
+    $("lobbyMapSelect").value = data.mapId || "winter";
+    $("lobbyMapSelect").disabled = !isHost;
     $("targetPlayersSlider").value = data.targetPlayers;
     $("targetPlayersVal").textContent = data.targetPlayers;
     $("targetPlayersSlider").disabled = !isHost;
@@ -234,7 +400,7 @@
     $("fillBotsToggle").disabled = !isHost;
 
     $("hostHint").textContent = isHost
-      ? "You are the host! Adjust match size & click Start anytime."
+      ? "You are the host! Pick map, adjust size & click Start."
       : "Waiting for host to start the match...";
     $("btnStartMatch").disabled = !isHost && data.humanCount > 1;
     $("btnStartMatch").textContent = isHost || data.humanCount <= 1 ? "🔥 START MATCH" : "Waiting for Host...";
@@ -257,6 +423,16 @@
     });
   }
 
+  $("btnCopyCode").addEventListener("click", () => {
+    const code = $("lobbyRoomCode").textContent;
+    if (navigator.clipboard) navigator.clipboard.writeText(code).catch(() => {});
+    $("btnCopyCode").textContent = "Copied!";
+    setTimeout(() => ($("btnCopyCode").textContent = "Copy Code"), 1200);
+  });
+  $("lobbyMapSelect").addEventListener("change", (e) => {
+    applyMap(e.target.value);
+    net.send({ t: "settings", mapId: e.target.value });
+  });
   $("targetPlayersSlider").addEventListener("input", (e) => {
     $("targetPlayersVal").textContent = e.target.value;
     net.send({ t: "settings", targetPlayers: Number(e.target.value) });
@@ -264,7 +440,13 @@
   $("fillBotsToggle").addEventListener("change", (e) => {
     net.send({ t: "settings", fillBots: e.target.checked });
   });
+  $("btnLobbyLeave").addEventListener("click", () => {
+    net.send({ t: "leave_room" });
+    showScreen("name");
+  });
   $("btnLobbyChangeChar").addEventListener("click", () => {
+    charReturnScreen = "lobby";
+    $("charPlayerName").textContent = myName || "Player";
     renderCharGrid();
     updateCharPreview("idle");
     showScreen("char");
@@ -281,19 +463,95 @@
     net.send({ t: "start" });
   });
 
-  // ===== HUD BUTTONS =====
-  $("btnTouchToggle").addEventListener("click", () => {
+  // ===== SETTINGS MODAL =====
+  function syncSettingsUI() {
+    $("setVolume").value = settings.get("volume");
+    $("setVolVal").textContent = `${settings.get("volume")}%`;
+    $("setMuted").checked = settings.get("muted");
+    $("setVoices").checked = settings.get("voices");
+    $("setSensitivity").value = settings.get("sensitivity");
+    $("setSensVal").textContent = `${Number(settings.get("sensitivity")).toFixed(1)}x`;
+    $("setFireMode").value = settings.get("fireMode");
+    $("setControlSize").value = settings.get("controlSize");
+    $("setSizeVal").textContent = `${Number(settings.get("controlSize")).toFixed(2)}x`;
+    $("setLayoutPreset").value = settings.get("layoutPreset");
+    $("setTouchMode").value = settings.get("touchMode");
+    $("setSantaHats").checked = settings.get("santaHats");
+    $("setSnowfall").checked = settings.get("snowfall");
+  }
+
+  function openSettings() {
     sfx.unlock();
-    mobile.setEnabled(!mobile.enabled);
+    syncSettingsUI();
+    $("modalSettings").classList.add("active");
+  }
+  function closeSettings() {
+    $("modalSettings").classList.remove("active");
+  }
+
+  $("btnMenuSettings").addEventListener("click", openSettings);
+  $("btnLobbySettings").addEventListener("click", openSettings);
+  $("btnHudSettings").addEventListener("click", openSettings);
+  $("btnCloseSettings").addEventListener("click", closeSettings);
+  $("btnSaveSettings").addEventListener("click", closeSettings);
+
+  $("setVolume").addEventListener("input", (e) => {
+    $("setVolVal").textContent = `${e.target.value}%`;
+    settings.set("volume", Number(e.target.value));
   });
+  $("setMuted").addEventListener("change", (e) => settings.set("muted", e.target.checked));
+  $("setVoices").addEventListener("change", (e) => settings.set("voices", e.target.checked));
+  $("setSensitivity").addEventListener("input", (e) => {
+    $("setSensVal").textContent = `${Number(e.target.value).toFixed(1)}x`;
+    settings.set("sensitivity", Number(e.target.value));
+  });
+  $("setFireMode").addEventListener("change", (e) => settings.set("fireMode", e.target.value));
+  $("setControlSize").addEventListener("input", (e) => {
+    $("setSizeVal").textContent = `${Number(e.target.value).toFixed(2)}x`;
+    settings.set("controlSize", Number(e.target.value));
+  });
+  $("setLayoutPreset").addEventListener("change", (e) => settings.set("layoutPreset", e.target.value));
+  $("setTouchMode").addEventListener("change", (e) => settings.set("touchMode", e.target.value));
+  $("setSantaHats").addEventListener("change", (e) => settings.set("santaHats", e.target.checked));
+  $("setSnowfall").addEventListener("change", (e) => settings.set("snowfall", e.target.checked));
+
+  $("btnCustomizeLayout").addEventListener("click", () => {
+    closeSettings();
+    mobile.startLayoutEdit();
+  });
+  $("btnResetLayout").addEventListener("click", () => {
+    mobile.resetLayout();
+    syncSettingsUI();
+  });
+  $("btnLayoutReset").addEventListener("click", () => {
+    mobile.resetLayout();
+    syncSettingsUI();
+  });
+  $("btnLayoutDone").addEventListener("click", () => mobile.finishLayoutEdit(true));
+  $("btnResetAllSettings").addEventListener("click", () => {
+    settings.reset();
+    syncSettingsUI();
+  });
+
+  // ===== HUD BUTTONS (pointerdown for zero-latency TRUE MULTI-TOUCH!) =====
+  function bindHudMultiTouch(id, fn) {
+    const el = $(id);
+    if (!el) return;
+    el.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      sfx.unlock();
+      fn();
+    });
+  }
+
   $("btnFullscreen").addEventListener("click", () => {
     sfx.unlock();
     mobile.toggleFullscreen();
   });
   $("btnMute").addEventListener("click", () => {
     sfx.unlock();
-    sfx.setMuted(!sfx.muted);
-    $("btnMute").textContent = sfx.muted ? "🔇" : "🔊";
+    settings.set("muted", !settings.get("muted"));
   });
   $("btnHelp").addEventListener("click", () => {
     $("helpPopover").classList.toggle("hidden");
@@ -301,12 +559,13 @@
   $("btnLeaveMatch").addEventListener("click", () => {
     if (confirm("Return everyone to the lobby?")) net.send({ t: "to_lobby" });
   });
-  $("btnHeal").addEventListener("click", () => net.send({ t: "action", a: "heal" }));
-  $("btnGrenade").addEventListener("click", () => net.send({ t: "action", a: "grenade" }));
-  $("btnMolotov").addEventListener("click", () => net.send({ t: "action", a: "molotov" }));
-  $("btnTaunt").addEventListener("click", () => net.send({ t: "action", a: "taunt" }));
+
+  bindHudMultiTouch("btnHeal", () => net.send({ t: "action", a: "heal" }));
+  bindHudMultiTouch("btnGrenade", () => net.send({ t: "action", a: "grenade" }));
+  bindHudMultiTouch("btnMolotov", () => net.send({ t: "action", a: "molotov" }));
+  bindHudMultiTouch("btnTaunt", () => net.send({ t: "action", a: "taunt" }));
   [0, 1, 2].forEach((s) => {
-    $(`slot${s}`).addEventListener("click", () => net.send({ t: "action", a: "switch_slot", slot: s }));
+    bindHudMultiTouch(`slot${s}`, () => net.send({ t: "action", a: "switch_slot", slot: s }));
   });
 
   function cycleSpectate(dir) {
@@ -325,18 +584,33 @@
   net.on("_open", () => {
     $("connStatus").textContent = "🟢 Server Connected!";
     $("connStatus").className = "conn-pill ok";
-    if (myName && currentScreen === "lobby") {
-      net.send({ t: "join", name: myName, charId: myCharId });
-    }
+    net.send({ t: "list_rooms" });
   });
   net.on("_close", () => {
     $("connStatus").textContent = "🔴 Reconnecting...";
     $("connStatus").className = "conn-pill err";
   });
 
+  net.on("rooms", (msg) => {
+    renderRoomsList(msg.rooms || []);
+  });
+
+  net.on("join_error", (msg) => {
+    $("joinError").textContent = msg.error || "Could not join room.";
+    $("joinError").classList.remove("hidden");
+  });
+
+  net.on("left_room", (msg) => {
+    myId = null;
+    gameState = null;
+    lobbyState = null;
+    renderRoomsList(msg.rooms || []);
+  });
+
   net.on("joined", (msg) => {
     myId = msg.playerId;
     renderLobby(msg.lobby);
+    showScreen("lobby");
   });
 
   net.on("lobby", (msg) => {
@@ -350,15 +624,18 @@
 
   net.on("started", (msg) => {
     if (msg.characters) applyCharacters(msg.characters);
+    if (msg.mapId) applyMap(msg.mapId);
     spectateId = null;
-    if (myId && currentScreen !== "name" && currentScreen !== "char") {
+    if (myId && currentScreen === "lobby") {
       showScreen("game");
-      showBanner("GO! FIGHT! 🔥", 1600);
+      showBanner(msg.mapId === "winter" ? "MERRY CHAOS! ❄️🔥" : "GO! FIGHT! 🔥", 1600);
     }
   });
 
   net.on("state", (incoming) => {
-    // Merge true add/remove delta updates for loot & props (cuts bandwidth by ~90%!)
+    if (incoming.mapId && incoming.mapId !== currentMapId) {
+      applyMap(incoming.mapId);
+    }
     const prev = gameState || {};
     let loot = incoming.loot !== undefined ? incoming.loot : (prev.loot || []);
     if (incoming.lootDel && incoming.lootDel.length) {
@@ -392,7 +669,6 @@
       showScreen("game");
     }
 
-    // Process transient sound / FX / custom voice events
     const me = state.players.find((p) => p.id === myId);
     const lx = me ? me.x : renderer.camX;
     const ly = me ? me.y : renderer.camY;
@@ -415,6 +691,9 @@
       } else if (ev.type === "molotov_break") {
         renderer.spawnSparks(ev.x, ev.y, "#ff7f00", 14);
         sfx.playGlassBreak(Math.max(0.18, sfx._atten(ev.x, ev.y, lx, ly, 1100)));
+      } else if (ev.type === "nitrogen_break") {
+        renderer.spawnSparks(ev.x, ev.y, "#74d3ff", 18);
+        sfx.playCryoBreak(Math.max(0.2, sfx._atten(ev.x, ev.y, lx, ly, 1100)));
       } else if (ev.type === "crate_break") {
         renderer.spawnWoodBreak(ev.x, ev.y);
       } else if (ev.type === "spark") {
@@ -440,7 +719,6 @@
         if (ev.playerId === myId) sfx.playHealDone();
         renderer.spawnSparks(ev.x, ev.y, "#2ecc71", 10);
       } else if (ev.type === "voice") {
-        // Custom characters/X/X_Dead.mp3, X_Kill.mp3, etc.!
         const isMe = ev.playerId === myId;
         const important = ev.event === "dead" || ev.event === "kill" || ev.event === "win";
         const voiceVol = isMe ? 1.0 : important ? Math.max(0.32, sfx._atten(ev.x, ev.y, lx, ly, 1250)) : sfx._atten(ev.x, ev.y, lx, ly, 860);
@@ -472,7 +750,6 @@
     $("hudZoneLabel").textContent = state.zone.state === "shrinking" ? "CLOSING" : "ZONE";
     $("hudZoneTimer").textContent = `${Math.ceil(state.zone.timer)}s`;
 
-    // Kill feed
     const kf = $("killFeed");
     kf.innerHTML = state.killFeed
       .slice(-5)
@@ -490,7 +767,7 @@
     $("lowHpVignette").classList.toggle("hidden", !(me.alive && me.hp <= 30));
 
     const wInfo = (config && config.weapons && config.weapons[me.weapon]) || { name: me.weapon };
-    $("hudWeaponName").textContent = me.reloading ? "RELOADING..." : wInfo.name;
+    $("hudWeaponName").textContent = me.healing ? "AUTO HEALING..." : (me.reloading ? "RELOADING..." : wInfo.name);
     $("hudAmmoMag").textContent = me.ammo;
     $("hudAmmoRes").textContent = me.weapon === "pistol" ? "∞" : me.reserve;
 
@@ -514,7 +791,6 @@
     $("hudGrenadeCount").textContent = me.grenades;
     $("hudMolotovCount").textContent = me.molotovs;
 
-    // Ground weapon swap prompt
     const nearWpn = me.alive && state.loot.find((l) => l.kind === "weapon" && Math.hypot(l.x - me.x, l.y - me.y) < 68 && !me.slots.includes(l.itemId));
     mobile.setSwapVisible(Boolean(nearWpn));
     const pp = $("pickupPrompt");
@@ -525,7 +801,6 @@
       pp.classList.add("hidden");
     }
 
-    // Spectator overlay
     const specBar = $("spectatorBar");
     if (!me.alive && state.phase === "playing") {
       specBar.classList.remove("hidden");
@@ -583,7 +858,6 @@
 
     if (currentScreen === "game" && gameState) {
       renderer.render(gameState, myId, spectateId);
-      // Throttle input stream to ~20 Hz (50ms) so mobile tunnel doesn't backlog!
       if (now - lastInputSent > 50 && myId) {
         const me = gameState.players.find((p) => p.id === myId);
         if (me && me.alive) {
@@ -599,7 +873,6 @@
               angle: m.aimActive ? m.angle : (mobile.isTouchDevice ? mobile.aim.angle : inp.angle),
             };
             if (m.moveActive) {
-              // Send BOTH analog floats (new server) AND booleans (old server fallback)
               payload.mx = m.mx;
               payload.my = m.my;
               payload.up = m.my < -moveDead;

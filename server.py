@@ -8,16 +8,18 @@ import hashlib
 import json
 import mimetypes
 import os
+import random
 import socket
+import string
 import struct
 import sys
 from pathlib import Path
-from typing import Dict, Optional, Set, Tuple
+from typing import Dict, List, Optional, Set, Tuple
 from urllib.parse import unquote, urlsplit
 
 from game.characters import scan_characters
 from game.engine import DT, GameEngine
-from game.map_data import export_map
+from game.map_data import export_map, export_maps
 from game.weapons import HEAL_ITEMS, MAX_ARMOR, MAX_HP, MELEE_STATS, WEAPONS
 
 ROOT = Path(__file__).resolve().parent
@@ -162,19 +164,47 @@ class WSClient:
                 pass
 
 
-class MBGServer:
-    def __init__(self, host: str = "0.0.0.0", port: int = 8080):
-        self.host = host
-        self.port = port
-        self._chars_cache = scan_characters(CHARS_DIR)
-        self.engine = GameEngine(self.get_characters)
+class GameRoom:
+    def __init__(
+        self,
+        code: str,
+        name: str,
+        passcode: str,
+        map_id: str,
+        target_players: int,
+        fill_bots: bool,
+        get_characters,
+    ):
+        self.code = code
+        self.name = (name or "").strip()[:24] or f"Room {code}"
+        self.passcode = (passcode or "").strip()[:16]
+        self.engine = GameEngine(get_characters, map_id=map_id)
+        self.engine.target_players = max(2, min(20, int(target_players or 16)))
+        self.engine.fill_bots = bool(fill_bots)
         self.clients: Set[WSClient] = set()
-        self.map_data = export_map()
+        self.last_lobby_sig = ""
+        self.tick_count = 0
 
-    def get_characters(self, rescan: bool = False):
-        if rescan or not self._chars_cache:
-            self._chars_cache = scan_characters(CHARS_DIR)
-        return self._chars_cache
+    def summary(self) -> Dict:
+        return {
+            "code": self.code,
+            "name": self.name,
+            "hasPasscode": bool(self.passcode),
+            "mapId": self.engine.map_id,
+            "phase": self.engine.phase,
+            "humans": len(self.engine.lobby_players),
+            "targetPlayers": self.engine.target_players,
+            "fillBots": self.engine.fill_bots,
+        }
+
+    def lobby_payload(self) -> Dict:
+        snap = self.engine.lobby_snapshot()
+        snap.update({
+            "roomCode": self.code,
+            "roomName": self.name,
+            "hasPasscode": bool(self.passcode),
+        })
+        return snap
 
     async def broadcast(self, obj: Dict) -> None:
         if not self.clients:
@@ -189,11 +219,76 @@ class MBGServer:
         for c in dead:
             self.clients.discard(c)
 
+
+class MBGServer:
+    def __init__(self, host: str = "0.0.0.0", port: int = 8080):
+        self.host = host
+        self.port = port
+        self._chars_cache = scan_characters(CHARS_DIR)
+        self.rooms: Dict[str, GameRoom] = {}
+        self.clients: Set[WSClient] = set()
+        self.maps_data = export_maps()
+        self.map_data = self.maps_data["village"]
+
+    def _gen_room_code(self) -> str:
+        alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+        for _ in range(40):
+            code = "".join(random.choice(alphabet) for _ in range(4))
+            if code not in self.rooms:
+                return code
+        return "".join(random.choice(alphabet) for _ in range(6))
+
+    def room_list(self) -> List[Dict]:
+        return [r.summary() for r in self.rooms.values()]
+
+    def create_room(
+        self,
+        name: str = "",
+        passcode: str = "",
+        map_id: str = "village",
+        target_players: int = 16,
+        fill_bots: bool = True,
+    ) -> GameRoom:
+        code = self._gen_room_code()
+        room = GameRoom(code, name, passcode, map_id, target_players, fill_bots, self.get_characters)
+        self.rooms[code] = room
+        return room
+
+    def get_characters(self, rescan: bool = False):
+        if rescan or not self._chars_cache:
+            self._chars_cache = scan_characters(CHARS_DIR)
+        return self._chars_cache
+
+    async def broadcast_rooms_list(self) -> None:
+        if not self.clients:
+            return
+        payload = json.dumps({"t": "rooms", "rooms": self.room_list()}, separators=(",", ":"))
+        for c in list(self.clients):
+            if not c.closed and getattr(c, "room_code", None) is None:
+                await c.send_text(payload)
+
+    async def _leave_current_room(self, client: WSClient) -> None:
+        rc = getattr(client, "room_code", None)
+        if not rc:
+            return
+        room = self.rooms.get(rc)
+        client.room_code = None
+        if room:
+            room.clients.discard(client)
+            if client.player_id:
+                room.engine.leave_lobby(client.player_id)
+                client.player_id = None
+            if not room.clients and not room.engine.lobby_players:
+                self.rooms.pop(rc, None)
+            else:
+                await room.broadcast({"t": "lobby", **room.lobby_payload()})
+        else:
+            client.player_id = None
+        await self.broadcast_rooms_list()
+
     async def game_loop(self) -> None:
         loop = asyncio.get_running_loop()
         next_tick = loop.time()
-        last_lobby_sig = ""
-        tick_count = 0
         while True:
             now = loop.time()
             sleep_for = next_tick - now
@@ -201,27 +296,29 @@ class MBGServer:
                 await asyncio.sleep(sleep_for)
             next_tick = max(next_tick + DT, loop.time())
 
-            try:
-                if self.engine.phase == "lobby":
-                    snap = self.engine.lobby_snapshot()
-                    sig = json.dumps(snap, sort_keys=True)
-                    if sig != last_lobby_sig:
-                        last_lobby_sig = sig
-                        await self.broadcast({"t": "lobby", **snap})
-                    tick_count = 0
-                else:
-                    last_lobby_sig = ""
-                    self.engine.step()
-                    tick_count += 1
-                    # Simulate physics at 30 Hz, broadcast compact delta state at 15 Hz
-                    # (cuts tunnel bandwidth massively while keeping events & feel crisp!)
-                    if tick_count % 2 == 0 or self.engine.phase == "ended":
-                        evs = self.engine.drain_events()
-                        force_full = (tick_count == 2) or (tick_count % 450 == 0)
-                        snap = self.engine.game_snapshot(evs, force_full=force_full)
-                        await self.broadcast(snap)
-            except Exception as exc:
-                print(f"[tick error] {exc}", file=sys.stderr)
+            for code, room in list(self.rooms.items()):
+                try:
+                    if not room.clients and not room.engine.lobby_players:
+                        self.rooms.pop(code, None)
+                        continue
+                    if room.engine.phase == "lobby":
+                        snap = room.lobby_payload()
+                        sig = json.dumps(snap, sort_keys=True)
+                        if sig != room.last_lobby_sig:
+                            room.last_lobby_sig = sig
+                            await room.broadcast({"t": "lobby", **snap})
+                        room.tick_count = 0
+                    else:
+                        room.last_lobby_sig = ""
+                        room.engine.step()
+                        room.tick_count += 1
+                        if room.tick_count % 2 == 0 or room.engine.phase == "ended":
+                            evs = room.engine.drain_events()
+                            force_full = (room.tick_count == 2) or (room.tick_count % 450 == 0)
+                            snap = room.engine.game_snapshot(evs, force_full=force_full)
+                            await room.broadcast(snap)
+                except Exception as exc:
+                    print(f"[tick error {code}] {exc}", file=sys.stderr)
 
     async def _send_http(
         self,
@@ -349,12 +446,13 @@ class MBGServer:
                 pass
 
         client = WSClient(reader, writer)
+        client.room_code = None
         self.clients.add(client)
         print(f"[WS] Connected: {peer_ip}", flush=True)
 
         try:
-            # Send initial lobby snapshot
-            await client.send_json({"t": "lobby", **self.engine.lobby_snapshot()})
+            # Send initial live rooms list
+            await client.send_json({"t": "rooms", "rooms": self.room_list()})
             while not client.closed:
                 raw = await client.read_message()
                 if raw is None:
@@ -364,69 +462,146 @@ class MBGServer:
                 except Exception:
                     continue
                 mtype = msg.get("t")
+                room = self.rooms.get(client.room_code) if client.room_code else None
 
-                if mtype == "join":
-                    if client.player_id is None:
-                        self.get_characters(rescan=True)
-                        pid = self.engine.join_lobby(msg.get("name", ""), msg.get("charId", ""))
-                        client.player_id = pid
-                        print(f"[WS] Joined: {msg.get('name', '?')} ({msg.get('charId', '?')}) from {peer_ip}", flush=True)
-                        await client.send_json({
-                            "t": "joined",
-                            "playerId": pid,
-                            "lobby": self.engine.lobby_snapshot(),
-                        })
-                        await self.broadcast({"t": "lobby", **self.engine.lobby_snapshot()})
-                    else:
-                        self.engine.update_lobby_player(
+                if mtype == "list_rooms":
+                    await client.send_json({"t": "rooms", "rooms": self.room_list()})
+
+                elif mtype == "host_room":
+                    await self._leave_current_room(client)
+                    self.get_characters(rescan=True)
+                    rname = str(msg.get("roomName") or f"{msg.get('name', 'Player')}'s Room").strip()[:24]
+                    pcode = str(msg.get("passcode") or "").strip()[:16]
+                    map_id = str(msg.get("mapId") or "winter")
+                    if map_id not in ("village", "winter"):
+                        map_id = "village"
+                    tp = int(msg.get("targetPlayers") or 16)
+                    fb = bool(msg.get("fillBots", True))
+                    room = self.create_room(rname, pcode, map_id, tp, fb)
+                    pid = room.engine.join_lobby(msg.get("name", ""), msg.get("charId", ""))
+                    client.player_id = pid
+                    client.room_code = room.code
+                    room.clients.add(client)
+                    print(f"[ROOM] Hosted {room.code} ({room.name}, map={room.engine.map_id}, lock={bool(room.passcode)}) by {msg.get('name', '?')}", flush=True)
+                    await client.send_json({
+                        "t": "joined",
+                        "playerId": pid,
+                        "lobby": room.lobby_payload(),
+                    })
+                    await room.broadcast({"t": "lobby", **room.lobby_payload()})
+                    await self.broadcast_rooms_list()
+
+                elif mtype == "join_room":
+                    code = str(msg.get("roomCode") or "").strip().upper()
+                    passcode = str(msg.get("passcode") or "").strip()
+                    target = self.rooms.get(code)
+                    if not target:
+                        await client.send_json({"t": "join_error", "error": f"Room '{code}' not found!"})
+                        continue
+                    if target.passcode and target.passcode != passcode:
+                        await client.send_json({"t": "join_error", "error": "Wrong passcode! Try again."})
+                        continue
+                    if target.engine.phase == "playing":
+                        await client.send_json({"t": "join_error", "error": "Match already in progress in that room!"})
+                        continue
+                    await self._leave_current_room(client)
+                    self.get_characters(rescan=True)
+                    pid = target.engine.join_lobby(msg.get("name", ""), msg.get("charId", ""))
+                    client.player_id = pid
+                    client.room_code = target.code
+                    target.clients.add(client)
+                    print(f"[ROOM] {msg.get('name', '?')} joined {target.code}", flush=True)
+                    await client.send_json({
+                        "t": "joined",
+                        "playerId": pid,
+                        "lobby": target.lobby_payload(),
+                    })
+                    await target.broadcast({"t": "lobby", **target.lobby_payload()})
+                    await self.broadcast_rooms_list()
+
+                elif mtype in ("quick_play", "join"):
+                    if client.player_id and room:
+                        room.engine.update_lobby_player(
                             client.player_id,
                             name=msg.get("name"),
                             char_id=msg.get("charId"),
                         )
-                        await self.broadcast({"t": "lobby", **self.engine.lobby_snapshot()})
+                        await room.broadcast({"t": "lobby", **room.lobby_payload()})
+                        continue
+                    # Pick first open lobby room or host a new public Winter room!
+                    open_room = next(
+                        (r for r in self.rooms.values() if not r.passcode and r.engine.phase == "lobby"),
+                        None,
+                    )
+                    await self._leave_current_room(client)
+                    self.get_characters(rescan=True)
+                    if open_room is None:
+                        open_room = self.create_room(
+                            f"{msg.get('name', 'MBG')}'s Arena", "", str(msg.get("mapId") or "winter"), 16, True
+                        )
+                    pid = open_room.engine.join_lobby(msg.get("name", ""), msg.get("charId", ""))
+                    client.player_id = pid
+                    client.room_code = open_room.code
+                    open_room.clients.add(client)
+                    await client.send_json({
+                        "t": "joined",
+                        "playerId": pid,
+                        "lobby": open_room.lobby_payload(),
+                    })
+                    await open_room.broadcast({"t": "lobby", **open_room.lobby_payload()})
+                    await self.broadcast_rooms_list()
 
-                elif mtype == "profile" and client.player_id:
-                    self.engine.update_lobby_player(
+                elif mtype == "leave_room":
+                    await self._leave_current_room(client)
+                    await client.send_json({"t": "left_room", "rooms": self.room_list()})
+
+                elif mtype == "profile" and client.player_id and room:
+                    room.engine.update_lobby_player(
                         client.player_id,
                         name=msg.get("name"),
                         char_id=msg.get("charId"),
                         ready=msg.get("ready"),
                     )
-                    await self.broadcast({"t": "lobby", **self.engine.lobby_snapshot()})
+                    await room.broadcast({"t": "lobby", **room.lobby_payload()})
 
-                elif mtype == "settings" and client.player_id:
-                    self.engine.update_lobby_settings(
+                elif mtype == "settings" and client.player_id and room:
+                    room.engine.update_lobby_settings(
                         client.player_id,
                         target_players=msg.get("targetPlayers"),
                         fill_bots=msg.get("fillBots"),
+                        map_id=msg.get("mapId"),
                     )
-                    await self.broadcast({"t": "lobby", **self.engine.lobby_snapshot()})
+                    await room.broadcast({"t": "lobby", **room.lobby_payload()})
+                    await self.broadcast_rooms_list()
 
-                elif mtype == "start" and client.player_id:
-                    # Rescan characters so newly dropped MP3s/PNGs are immediately active!
+                elif mtype == "start" and client.player_id and room:
                     self.get_characters(rescan=True)
-                    if client.player_id == self.engine.host_id or len(self.engine.lobby_players) == 1:
-                        if self.engine.start_match(client.player_id):
-                            await self.broadcast({"t": "started", "characters": self.get_characters()})
+                    if client.player_id == room.engine.host_id or len(room.engine.lobby_players) == 1:
+                        if room.engine.start_match(client.player_id):
+                            await room.broadcast({
+                                "t": "started",
+                                "mapId": room.engine.map_id,
+                                "characters": self.get_characters(),
+                            })
+                            await self.broadcast_rooms_list()
 
-                elif mtype == "to_lobby" and client.player_id:
-                    self.engine.return_to_lobby()
-                    await self.broadcast({"t": "lobby", **self.engine.lobby_snapshot()})
+                elif mtype == "to_lobby" and client.player_id and room:
+                    room.engine.return_to_lobby()
+                    await room.broadcast({"t": "lobby", **room.lobby_payload()})
+                    await self.broadcast_rooms_list()
 
-                elif mtype == "input" and client.player_id:
-                    self.engine.set_input(client.player_id, msg)
+                elif mtype == "input" and client.player_id and room:
+                    room.engine.set_input(client.player_id, msg)
 
-                elif mtype == "action" and client.player_id:
-                    self.engine.handle_action(client.player_id, str(msg.get("a", "")), msg)
+                elif mtype == "action" and client.player_id and room:
+                    room.engine.handle_action(client.player_id, str(msg.get("a", "")), msg)
 
                 elif mtype == "ping":
                     await client.send_json({"t": "pong", "ts": msg.get("ts", 0)})
 
         finally:
             self.clients.discard(client)
-            if client.player_id:
-                self.engine.leave_lobby(client.player_id)
-                await self.broadcast({"t": "lobby", **self.engine.lobby_snapshot()})
+            await self._leave_current_room(client)
             print(f"[WS] Disconnected: {peer_ip}", flush=True)
             await client.close()
 
@@ -487,6 +662,11 @@ class MBGServer:
                 await self._send_http(writer, "200 OK", "application/json; charset=utf-8", body, head_only=head_only)
                 return
 
+            if url_path == "/api/rooms":
+                body = json.dumps({"rooms": self.room_list()}).encode("utf-8")
+                await self._send_http(writer, "200 OK", "application/json; charset=utf-8", body, head_only=head_only)
+                return
+
             if url_path == "/api/config":
                 body = json.dumps({
                     "weapons": WEAPONS,
@@ -495,6 +675,7 @@ class MBGServer:
                     "maxHp": MAX_HP,
                     "maxArmor": MAX_ARMOR,
                     "map": self.map_data,
+                    "maps": self.maps_data,
                     "characters": self.get_characters(rescan=True),
                 }).encode("utf-8")
                 await self._send_http(writer, "200 OK", "application/json; charset=utf-8", body, head_only=head_only)

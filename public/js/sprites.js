@@ -5,7 +5,7 @@ class SpriteBank {
     this.charFaces = {}; // charId -> { expr: HTMLImageElement }
     this.weaponNames = [
       "ak47", "m4", "awp", "uzi", "mp5", "bazooka", "shotgun",
-      "pistol", "grenade", "molotov", "melee", "chaya", "medkit", "armor",
+      "pistol", "grenade", "molotov", "nitrogen", "melee", "chaya", "medkit", "armor",
     ];
     this.preloadWeapons();
   }
@@ -13,7 +13,8 @@ class SpriteBank {
   preloadWeapons() {
     this.weaponNames.forEach((id) => {
       const img = new Image();
-      img.src = `/assets/weapons/${id}.svg`;
+      const file = id === "nitrogen" ? "liquid_nitrogen" : id;
+      img.src = `/assets/weapons/${file}.svg`;
       this.weapons[id] = img;
     });
   }

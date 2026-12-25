@@ -3,6 +3,8 @@ class SoundEngine {
   constructor() {
     this.ctx = null;
     this.muted = false;
+    this.volume = 0.75;
+    this.voicesEnabled = true;
     this.masterGain = null;
     this.noiseBuffer = null;
     this.charAudioMap = {}; // charId -> { event: [url, ...] }
@@ -28,9 +30,26 @@ class SoundEngine {
   setMuted(m) {
     this.muted = Boolean(m);
     if (this.masterGain && this.ctx) {
-      this.masterGain.gain.setValueAtTime(this.muted ? 0 : 0.72, this.ctx.currentTime);
+      this.masterGain.gain.setValueAtTime(this.muted ? 0 : this.volume, this.ctx.currentTime);
     }
     if (this.muted) {
+      this.activeVoices.forEach((a) => {
+        try { a.pause(); } catch {}
+      });
+      this.activeVoices.clear();
+    }
+  }
+
+  setVolume(pct) {
+    this.volume = Math.max(0, Math.min(1, Number(pct) / 100));
+    if (this.masterGain && this.ctx && !this.muted) {
+      this.masterGain.gain.setValueAtTime(this.volume, this.ctx.currentTime);
+    }
+  }
+
+  setVoicesEnabled(val) {
+    this.voicesEnabled = Boolean(val);
+    if (!this.voicesEnabled) {
       this.activeVoices.forEach((a) => {
         try { a.pause(); } catch {}
       });
@@ -62,7 +81,7 @@ class SoundEngine {
   }
 
   playCharacterVoice(charId, event, vol = 0.9, playerId = null, force = false) {
-    if (this.muted || vol <= 0.04) return false;
+    if (this.muted || !this.voicesEnabled || vol <= 0.04) return false;
     const hooks = this.charAudioMap[charId];
     if (!hooks) return false;
     const urls = hooks[event];
@@ -188,6 +207,14 @@ class SoundEngine {
     const t = this.ctx.currentTime;
     this._noiseBurst(0.22, 3400, "highpass", 0.34 * vol, t);
     this._noiseBurst(0.55, 680, "bandpass", 0.22 * vol, t + 0.05);
+  }
+
+  playCryoBreak(vol = 1) {
+    if (this.muted || !this.ctx || vol <= 0.03) return;
+    const t = this.ctx.currentTime;
+    this._noiseBurst(0.18, 4200, "highpass", 0.3 * vol, t);
+    this._noiseBurst(0.75, 2200, "bandpass", 0.24 * vol, t + 0.04);
+    this._tone(1600, 420, 0.38, "sine", 0.14 * vol, t);
   }
 
   playReload(vol = 0.6) {

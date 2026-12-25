@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 56">
+  <g stroke="#1b1815" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M18 10 L30 10 L30 16 L18 16 Z" fill="#5d6d7e"/>
+    <rect x="20" y="5" width="8" height="5" rx="1.5" fill="#aeb6bf"/>
+    <path d="M15 20 Q15 15 24 15 Q33 15 33 20 L33 46 Q33 50 24 50 Q15 50 15 46 Z" fill="#5dade2"/>
+    <rect x="17" y="26" width="14" height="14" rx="2" fill="#ebf5fb" stroke="#2874a6" stroke-width="1.6"/>
+    <text x="24" y="36" text-anchor="middle" font-family="Arial, sans-serif" font-weight="900" font-size="8.5" fill="#1b4f72" stroke="none">LN2</text>
+    <path d="M17 19 Q21 17 21 24" fill="none" stroke="#ffffff" stroke-width="2.2" opacity="0.75"/>
+    <path d="M31 12 Q37 6 41 11 Q37 15 32 15 Z" fill="#d6eaf8" stroke="#2e86c1" stroke-width="1.4"/>
+    <circle cx="38" cy="7" r="2.2" fill="#ffffff" stroke="#5dade2" stroke-width="1.1"/>
+    <circle cx="42" cy="14" r="1.6" fill="#ffffff" stroke="#5dade2" stroke-width="1"/>
+  </g>
+</svg>

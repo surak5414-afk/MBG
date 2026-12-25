@@ -14,8 +14,8 @@ from .map_data import (
     MAP_H,
     MAP_W,
     PLAYER_SPAWNS,
-    TREES,
-    WALLS,
+    get_map_trees,
+    get_map_walls,
     get_surface_at,
 )
 from .weapons import (
@@ -109,8 +109,9 @@ def _weighted_gun() -> str:
 
 
 class GameEngine:
-    def __init__(self, get_characters: Callable[[], List[Dict]]):
+    def __init__(self, get_characters: Callable[[], List[Dict]], map_id: str = "village"):
         self.get_characters = get_characters
+        self.map_id = map_id if map_id in ("village", "winter") else "village"
         self.phase = "lobby"  # "lobby" | "playing" | "ended"
         self.target_players = 16
         self.fill_bots = True
@@ -240,13 +241,21 @@ class GameEngine:
         if ready is not None:
             lp["ready"] = bool(ready)
 
-    def update_lobby_settings(self, pid: str, target_players: Optional[int] = None, fill_bots: Optional[bool] = None) -> None:
+    def update_lobby_settings(
+        self,
+        pid: str,
+        target_players: Optional[int] = None,
+        fill_bots: Optional[bool] = None,
+        map_id: Optional[str] = None,
+    ) -> None:
         if pid != self.host_id:
             return
         if target_players is not None:
             self.target_players = int(_clamp(int(target_players), 2, 20))
         if fill_bots is not None:
             self.fill_bots = bool(fill_bots)
+        if map_id in ("village", "winter"):
+            self.map_id = map_id
 
     def leave_lobby(self, pid: str) -> None:
         self.lobby_players.pop(pid, None)
@@ -288,6 +297,7 @@ class GameEngine:
             })
         return {
             "phase": self.phase,
+            "mapId": self.map_id,
             "hostId": self.host_id,
             "targetPlayers": self.target_players,
             "fillBots": self.fill_bots,
@@ -426,7 +436,9 @@ class GameEngine:
             "hitFlash": 0.0,
             "stepTimer": 0.0,
             "lastShotTime": -10.0,
+            "lastDamageTime": -10.0,
             "fireDotTimer": 0.0,
+            "frozenTimer": 0.0,
             # Input state
             "input": {
                 "up": False, "down": False, "left": False, "right": False,
@@ -478,11 +490,12 @@ class GameEngine:
             })
 
     def _free_spot(self, x: float, y: float, r: float = 16.0) -> Tuple[float, float]:
+        walls = get_map_walls(self.map_id)
         for _ in range(12):
             nx = _clamp(x + random.uniform(-45, 45), 90, MAP_W - 90)
             ny = _clamp(y + random.uniform(-45, 45), 90, MAP_H - 90)
             blocked = False
-            for w in WALLS:
+            for w in walls:
                 if _point_in_rect(nx, ny, w["x"] - r, w["y"] - r, w["w"] + 2 * r, w["h"] + 2 * r):
                     blocked = True
                     break
@@ -529,13 +542,14 @@ class GameEngine:
             rx, ry = self._free_spot(random.uniform(140, MAP_W - 140), random.uniform(140, MAP_H - 140))
             self._spawn_loot_item("medkit", "medkit", rx, ry, 1)
 
-        # Grenades & Molotovs
+        # Grenades & Molotovs (or Liquid Nitrogen on Winter map!)
         for _ in range(22):
             rx, ry = self._free_spot(random.uniform(140, MAP_W - 140), random.uniform(140, MAP_H - 140))
             self._spawn_loot_item("grenade", "grenade", rx, ry, 1)
+        throw_id = "nitrogen" if self.map_id == "winter" else "molotov"
         for _ in range(20):
             rx, ry = self._free_spot(random.uniform(140, MAP_W - 140), random.uniform(140, MAP_H - 140))
-            self._spawn_loot_item("molotov", "molotov", rx, ry, 1)
+            self._spawn_loot_item("molotov", throw_id, rx, ry, 1)
 
     # ---------- Player Actions ----------
     def set_input(self, pid: str, data: Dict) -> None:
@@ -664,13 +678,19 @@ class GameEngine:
                 return
             p["grenades"] -= 1
             stats = GRENADE_STATS
+            proj_kind = "grenade"
             self._say(p, "taunt", custom_text="Grenade pidikko! 💣")
         else:
             if p["molotovs"] <= 0:
                 return
             p["molotovs"] -= 1
             stats = MOLOTOV_STATS
-            self._say(p, "taunt", custom_text="Thee kathi! 🔥")
+            if self.map_id == "winter":
+                proj_kind = "nitrogen"
+                self._say(p, "taunt", custom_text="Freeze da! 🥶❄️")
+            else:
+                proj_kind = "molotov"
+                self._say(p, "taunt", custom_text="Thee kathi! 🔥")
 
         spd = stats["throwSpeed"]
         p["healTimer"] = 0.0
@@ -678,7 +698,7 @@ class GameEngine:
         oy = p["y"] + math.sin(p["angle"]) * 24
         self.projectiles.append({
             "id": self._eid(),
-            "kind": kind,
+            "kind": proj_kind,
             "ownerId": p["id"],
             "x": ox,
             "y": oy,
@@ -687,7 +707,7 @@ class GameEngine:
             "fuse": stats["fuse"],
             "maxFuse": stats["fuse"],
         })
-        self._emit("throw", kind=kind, x=round(p["x"]), y=round(p["y"]))
+        self._emit("throw", kind=proj_kind, x=round(p["x"]), y=round(p["y"]))
 
     def _fire_weapon(self, p: Dict) -> None:
         wid = self._active_weapon_id(p)
@@ -802,21 +822,23 @@ class GameEngine:
             return
 
         dmg = float(amount)
-        # Armor absorbs 70% of incoming damage (except storm zone & fire burns half!)
-        if weapon not in ("zone", "molotov") and victim["armor"] > 0:
+        # Armor absorbs 70% of incoming damage (except storm zone & fire/nitrogen burn half!)
+        if weapon not in ("zone", "molotov", "nitrogen") and victim["armor"] > 0:
             absorbed = min(victim["armor"], dmg * 0.68)
             victim["armor"] -= absorbed
             dmg -= absorbed * 0.85  # armor strongly mitigates damage
-        elif weapon == "molotov" and victim["armor"] > 0:
+        elif weapon in ("molotov", "nitrogen") and victim["armor"] > 0:
             absorbed = min(victim["armor"], dmg * 0.25)
             victim["armor"] -= absorbed
             dmg -= absorbed * 0.5
 
         victim["hp"] -= dmg
         victim["hitFlash"] = 0.22
+        if weapon != "zone":
+            victim["lastDamageTime"] = self.match_time
         if victim["hp"] > 0:
             self._trigger_expr(victim, "hit", 0.55)
-            if weapon not in ("zone", "molotov"):
+            if weapon not in ("zone", "molotov", "nitrogen"):
                 self._emit("hit", playerId=victim["id"], attackerId=attacker_id, x=round(victim["x"]), y=round(victim["y"]), amount=round(dmg))
                 self._say(victim, "hit")
             if victim["hp"] <= 32 and not victim["lowHpWarned"]:
@@ -1128,6 +1150,7 @@ class GameEngine:
             p["meleeAnim"] = max(0.0, p["meleeAnim"] - DT)
             p["hitFlash"] = max(0.0, p["hitFlash"] - DT)
             p["fireDotTimer"] = max(0.0, p["fireDotTimer"] - DT)
+            p["frozenTimer"] = max(0.0, p["frozenTimer"] - DT)
 
             if p["bubbleTimer"] > 0:
                 p["bubbleTimer"] -= DT
@@ -1153,7 +1176,7 @@ class GameEngine:
                     if wid != "pistol":
                         p["reserve"][wid] = max(0, p["reserve"].get(wid, 0) - take)
 
-            # Healing
+            # Healing + AUTOMATIC healing (no need to manually tap Heal!)
             if p["healTimer"] > 0:
                 p["healTimer"] -= DT
                 if p["healTimer"] <= 0 and p["healKind"]:
@@ -1165,6 +1188,12 @@ class GameEngine:
                             p["lowHpWarned"] = False
                         self._emit("healed", playerId=p["id"], kind=kind, x=round(p["x"]), y=round(p["y"]))
                     p["healKind"] = None
+            elif p["reloadTimer"] <= 0 and not inp["shoot"] and p["hp"] < MAX_HP:
+                since_dmg = self.match_time - p.get("lastDamageTime", -10.0)
+                if p["medkit"] > 0 and p["hp"] <= 55 and (since_dmg > 1.05 or p["hp"] <= 28):
+                    self._start_heal(p, "medkit")
+                elif p["chaya"] > 0 and p["hp"] <= 78 and (since_dmg > 1.05 or p["hp"] <= 34):
+                    self._start_heal(p, "chaya")
 
             # Movement (supports 360-degree analog mobile joystick OR WASD)
             if inp.get("analog"):
@@ -1187,14 +1216,22 @@ class GameEngine:
             if p["crouch"]:
                 spd *= 0.60
             if p["healTimer"] > 0:
-                spd *= 0.55
+                spd *= 0.68
+            if p["frozenTimer"] > 0:
+                spd *= 0.52
 
             # Knockback decay
             p["kvx"] *= math.exp(-10.0 * DT)
             p["kvy"] *= math.exp(-10.0 * DT)
 
-            p["vx"] = mx * spd + p["kvx"]
-            p["vy"] = my * spd + p["kvy"]
+            surf = get_surface_at(p["x"], p["y"], self.map_id)
+            if surf == "ice":
+                # Subtle slippery skating momentum on frozen ice!
+                p["vx"] += (mx * spd + p["kvx"] - p["vx"]) * min(1.0, 4.2 * DT)
+                p["vy"] += (my * spd + p["kvy"] - p["vy"]) * min(1.0, 4.2 * DT)
+            else:
+                p["vx"] = mx * spd + p["kvx"]
+                p["vy"] = my * spd + p["kvy"]
             p["x"] += p["vx"] * DT
             p["y"] += p["vy"] * DT
 
@@ -1203,9 +1240,11 @@ class GameEngine:
             p["x"] = _clamp(p["x"], 36 + r, MAP_W - 36 - r)
             p["y"] = _clamp(p["y"], 36 + r, MAP_H - 36 - r)
 
-            for w in WALLS:
+            walls = get_map_walls(self.map_id)
+            trees = get_map_trees(self.map_id)
+            for w in walls:
                 p["x"], p["y"], _ = _circle_rect_resolve(p["x"], p["y"], r, w["x"], w["y"], w["w"], w["h"])
-            for tr in TREES:
+            for tr in trees:
                 d = _dist(p["x"], p["y"], tr["x"], tr["y"])
                 min_d = r + tr["r"]
                 if d < min_d and d > 1e-4:
@@ -1232,7 +1271,7 @@ class GameEngine:
                         x=round(p["x"]),
                         y=round(p["y"]),
                         crouch=p["crouch"],
-                        surface=get_surface_at(p["x"], p["y"]),
+                        surface=surf,
                     )
 
             # Shooting
@@ -1296,6 +1335,8 @@ class GameEngine:
                     self._emit("pickup", playerId=p["id"], kind=kind, x=round(p["x"]), y=round(p["y"]))
 
     def _update_bullets(self) -> None:
+        walls = get_map_walls(self.map_id)
+        trees = get_map_trees(self.map_id)
         for b in list(self.bullets):
             b["px"] = b["x"]
             b["py"] = b["y"]
@@ -1308,7 +1349,7 @@ class GameEngine:
                 hit = True
 
             if not hit:
-                for w in WALLS:
+                for w in walls:
                     if w["kind"] == "water":
                         continue  # bullets fly over ponds!
                     if _point_in_rect(b["x"], b["y"], w["x"], w["y"], w["w"], w["h"]):
@@ -1316,7 +1357,7 @@ class GameEngine:
                         break
 
             if not hit:
-                for tr in TREES:
+                for tr in trees:
                     if _dist(b["x"], b["y"], tr["x"], tr["y"]) <= tr["r"]:
                         hit = True
                         break
@@ -1352,6 +1393,7 @@ class GameEngine:
                 self.bullets.remove(b)
 
     def _update_projectiles(self) -> None:
+        walls = get_map_walls(self.map_id)
         for pr in list(self.projectiles):
             stats = GRENADE_STATS if pr["kind"] == "grenade" else MOLOTOV_STATS
             pr["x"] += pr["vx"] * DT
@@ -1363,7 +1405,7 @@ class GameEngine:
 
             # Bounce off solid walls
             bounced = False
-            for w in WALLS:
+            for w in walls:
                 if w["kind"] == "water":
                     continue
                 nx, ny, hit = _circle_rect_resolve(pr["x"], pr["y"], 9, w["x"], w["y"], w["w"], w["h"])
@@ -1376,10 +1418,11 @@ class GameEngine:
                     bounced = True
                     break
 
-            # Molotov shatters immediately on wall bounce!
-            if pr["kind"] == "molotov" and (bounced or pr["fuse"] <= 0):
+            # Molotov & Liquid Nitrogen shatter immediately on wall bounce!
+            if pr["kind"] in ("molotov", "nitrogen") and (bounced or pr["fuse"] <= 0):
                 self.fires.append({
                     "id": self._eid(),
+                    "kind": pr["kind"],
                     "ownerId": pr["ownerId"],
                     "x": pr["x"],
                     "y": pr["y"],
@@ -1387,7 +1430,8 @@ class GameEngine:
                     "life": MOLOTOV_STATS["duration"],
                     "maxLife": MOLOTOV_STATS["duration"],
                 })
-                self._emit("molotov_break", x=round(pr["x"]), y=round(pr["y"]))
+                ev = "nitrogen_break" if pr["kind"] == "nitrogen" else "molotov_break"
+                self._emit(ev, x=round(pr["x"]), y=round(pr["y"]))
                 self.projectiles.remove(pr)
                 continue
 
@@ -1401,12 +1445,17 @@ class GameEngine:
             if f["life"] <= 0:
                 self.fires.remove(f)
                 continue
+            fkind = f.get("kind", "molotov")
             for p in list(self.players.values()):
                 if not p["alive"]:
                     continue
                 if _dist(f["x"], f["y"], p["x"], p["y"]) < f["r"]:
-                    self._apply_damage(p, MOLOTOV_STATS["dps"] * DT, f["ownerId"], "molotov")
-                    p["fireDotTimer"] = 0.25
+                    if fkind == "nitrogen":
+                        self._apply_damage(p, (MOLOTOV_STATS["dps"] * 0.82) * DT, f["ownerId"], "nitrogen")
+                        p["frozenTimer"] = max(p["frozenTimer"], 1.35)
+                    else:
+                        self._apply_damage(p, MOLOTOV_STATS["dps"] * DT, f["ownerId"], "molotov")
+                        p["fireDotTimer"] = 0.25
 
     # ---------- State Snapshot ----------
     def drain_events(self) -> List[Dict]:
@@ -1459,6 +1508,8 @@ class GameEngine:
                 row["hitFlash"] = True
             if p["fireDotTimer"] > 0:
                 row["onFire"] = True
+            if p["frozenTimer"] > 0:
+                row["frozen"] = True
             if (self.match_time - p["lastShotTime"]) < 0.85:
                 row["shotRecent"] = True
             if math.hypot(p["vx"], p["vy"]) > 22:
@@ -1495,6 +1546,7 @@ class GameEngine:
         fires_out = [
             {
                 "id": f["id"],
+                "kind": f.get("kind", "molotov"),
                 "x": round(f["x"]),
                 "y": round(f["y"]),
                 "r": f["r"],
@@ -1506,6 +1558,7 @@ class GameEngine:
         snap = {
             "t": "state",
             "phase": self.phase,
+            "mapId": self.map_id,
             "tick": self.tick_num,
             "time": round(self.match_time, 1),
             "aliveCount": alive_count,

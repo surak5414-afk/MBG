@@ -9,7 +9,7 @@
   <meta name="theme-color" content="#1b1815" />
   <link rel="manifest" href="/manifest.json" />
   <title>Mallu Battlegrounds (MBG)</title>
-  <link rel="stylesheet" href="/styles.css?v=6" />
+  <link rel="stylesheet" href="/styles.css?v=7" />
 </head>
 <body>
   <canvas id="gameCanvas"></canvas>
@@ -25,22 +25,119 @@
     </div>
   </div>
 
-  <!-- ===== SCREEN 1: DISPLAY NAME ===== -->
+  <!-- ===== SCREEN 1: START MENU ===== -->
   <div id="screenName" class="screen-overlay active">
-    <div class="comic-card card-name">
-      <div class="badge-top">2D MULTIPLAYER BATTLEGROUNDS</div>
+    <div class="comic-card card-menu">
+      <div class="menu-top-bar">
+        <span class="badge-top winter-badge">❄️ WINTER EDITION</span>
+        <button id="btnMenuSettings" class="btn btn-ghost btn-sm" title="Settings">⚙ Settings</button>
+      </div>
       <h1 class="game-logo">MALLU<br/><span>BATTLEGROUNDS</span></h1>
-      <p class="subtitle">10–20 players • Meme faces • Custom voices • Pure chaos</p>
+      <p class="subtitle">10–20 players • Meme faces • Custom voices • Winter map &amp; LN2</p>
 
-      <div class="input-group">
-        <label for="displayNameInput">Enter Your Display Name</label>
-        <input id="displayNameInput" type="text" maxlength="18" placeholder="e.g. Shaji_Pappan" autocomplete="off" />
+      <div class="menu-profile-row">
+        <img id="menuCharThumb" class="menu-char-thumb" alt="Selected character" />
+        <div class="menu-profile-inputs">
+          <label for="displayNameInput">Display Name</label>
+          <input id="displayNameInput" type="text" maxlength="18" placeholder="e.g. Shaji_Pappan" autocomplete="off" />
+          <div class="menu-char-row">
+            <span>Legend: <strong id="menuCharName">-</strong></span>
+            <button id="btnMenuChar" class="chip-btn" type="button">Change Character</button>
+          </div>
+        </div>
       </div>
 
-      <button id="btnNameNext" class="btn btn-primary btn-lg">
-        CHOOSE CHARACTER ➜
-      </button>
-      <div id="connStatus" class="conn-pill">Connecting to server...</div>
+      <div class="menu-actions">
+        <button id="btnMenuHost" class="btn btn-primary btn-lg">👑 HOST GAME</button>
+        <button id="btnMenuJoin" class="btn btn-secondary btn-lg">🔑 JOIN GAME</button>
+        <button id="btnMenuQuick" class="btn btn-ready btn-lg">⚡ QUICK PLAY</button>
+      </div>
+
+      <div class="menu-bottom-row">
+        <div id="connStatus" class="conn-pill">Connecting to server...</div>
+        <button id="btnMenuFullscreen" class="chip-btn" type="button">⛶ Fullscreen</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== SCREEN 1B: HOST ROOM ===== -->
+  <div id="screenHost" class="screen-overlay">
+    <div class="comic-card card-host">
+      <div class="char-header">
+        <div>
+          <div class="badge-top">HOST MATCH</div>
+          <h2>Create a Room</h2>
+        </div>
+        <button id="btnHostBack" class="btn btn-ghost btn-sm">← Menu</button>
+      </div>
+
+      <div class="form-stack">
+        <div class="input-group">
+          <label for="hostRoomName">Room Name</label>
+          <input id="hostRoomName" type="text" maxlength="24" placeholder="e.g. Kerala Boys Xmas" autocomplete="off" />
+        </div>
+
+        <div class="input-group">
+          <label for="hostPasscode">Passcode (Optional — leave blank for open room)</label>
+          <input id="hostPasscode" type="text" maxlength="16" placeholder="Leave empty for public room" autocomplete="off" />
+        </div>
+
+        <div class="input-group">
+          <label>Select Map</label>
+          <div class="map-picker">
+            <button type="button" class="map-card active" data-map="winter">
+              <span class="map-icon">❄️</span>
+              <strong>Winter Wonderland</strong>
+              <small>Snow • Xmas tree • Liquid Nitrogen • Santa hats</small>
+            </button>
+            <button type="button" class="map-card" data-map="village">
+              <span class="map-icon">🌴</span>
+              <strong>Kerala Village</strong>
+              <small>Kavala • Chaya Kada • KSRTC • Molotov</small>
+            </button>
+          </div>
+        </div>
+
+        <div class="host-sliders">
+          <label class="setting-row">
+            <span>Target Players: <strong id="hostTargetVal">16</strong></span>
+            <input id="hostTargetSlider" type="range" min="10" max="20" step="1" value="16" />
+          </label>
+          <label class="setting-row toggle-row">
+            <span>Fill empty slots with AI Bots</span>
+            <input id="hostFillBots" type="checkbox" checked />
+          </label>
+        </div>
+      </div>
+
+      <button id="btnCreateRoom" class="btn btn-primary btn-lg" style="width:100%">CREATE &amp; OPEN LOBBY ➜</button>
+    </div>
+  </div>
+
+  <!-- ===== SCREEN 1C: JOIN ROOM ===== -->
+  <div id="screenJoin" class="screen-overlay">
+    <div class="comic-card card-join">
+      <div class="char-header">
+        <div>
+          <div class="badge-top">JOIN MATCH</div>
+          <h2>Active Rooms</h2>
+        </div>
+        <div class="char-header-actions">
+          <button id="btnRefreshRooms" class="btn btn-secondary btn-sm">↻ Refresh</button>
+          <button id="btnJoinBack" class="btn btn-ghost btn-sm">← Menu</button>
+        </div>
+      </div>
+
+      <div class="join-direct-bar">
+        <input id="joinCodeInput" type="text" maxlength="6" placeholder="Room Code (e.g. A7K9)" autocomplete="off" />
+        <input id="joinPassInput" type="text" maxlength="16" placeholder="Passcode (if locked)" autocomplete="off" />
+        <button id="btnJoinByCode" class="btn btn-primary btn-sm">JOIN</button>
+      </div>
+      <div id="joinError" class="join-error hidden"></div>
+
+      <div id="roomsList" class="rooms-list">
+        <div class="rooms-empty">No open rooms yet — host one!</div>
+      </div>
     </div>
   </div>
 
@@ -49,12 +146,12 @@
     <div class="comic-card card-char">
       <div class="char-header">
         <div>
-          <div class="badge-top">STEP 2 OF 3</div>
+          <div class="badge-top">LEGENDS</div>
           <h2>Pick Your Legend</h2>
         </div>
         <div class="char-header-actions">
           <button id="btnRefreshChars" class="btn btn-secondary btn-sm" title="Rescan characters/ folder">↻ Refresh</button>
-          <button id="btnBackToName" class="btn btn-ghost btn-sm">← Name</button>
+          <button id="btnBackToName" class="btn btn-ghost btn-sm">← Back</button>
         </div>
       </div>
 
@@ -86,7 +183,7 @@
 
       <div class="char-footer">
         <div class="player-pill">Playing as: <strong id="charPlayerName">Player</strong></div>
-        <button id="btnEnterLobby" class="btn btn-primary btn-lg">ENTER LOBBY ➜</button>
+        <button id="btnEnterLobby" class="btn btn-primary btn-lg">SAVE LEGEND ✓</button>
       </div>
     </div>
   </div>
@@ -96,9 +193,13 @@
     <div class="comic-card card-lobby">
       <div class="lobby-header">
         <div>
-          <div class="badge-top">WAITING ROOM</div>
-          <h2>Battlegrounds Lobby</h2>
-          <p id="lobbySubtitle" class="subtitle">Share this server's URL with friends to play together!</p>
+          <div class="room-code-row">
+            <span class="badge-top">ROOM <strong id="lobbyRoomCode">----</strong></span>
+            <span id="lobbyLockBadge" class="badge-lock">OPEN</span>
+            <button id="btnCopyCode" class="chip-btn" type="button">Copy Code</button>
+          </div>
+          <h2 id="lobbyRoomName">Battlegrounds Lobby</h2>
+          <p id="lobbySubtitle" class="subtitle">Share the Room Code with friends to join!</p>
         </div>
         <div class="lobby-counts">
           <div class="stat-box"><span id="lobbyHumanCount">1</span><small>Humans</small></div>
@@ -109,12 +210,19 @@
 
       <div class="lobby-body">
         <div class="lobby-players-wrap">
-          <div class="section-label">Players in Lobby</div>
+          <div class="section-label">Players in Room</div>
           <div id="lobbyPlayersList" class="lobby-players-list"></div>
         </div>
 
         <aside class="lobby-settings">
           <div class="section-label">Match Settings</div>
+          <label class="setting-row">
+            <span>Map</span>
+            <select id="lobbyMapSelect" class="comic-select">
+              <option value="winter">❄️ Winter Wonderland</option>
+              <option value="village">🌴 Kerala Village</option>
+            </select>
+          </label>
           <label class="setting-row">
             <span>Target Players: <strong id="targetPlayersVal">16</strong></span>
             <input id="targetPlayersSlider" type="range" min="10" max="20" step="1" value="16" />
@@ -126,18 +234,13 @@
           <div id="hostHint" class="mini-note">You are the host. Click Start when ready!</div>
 
           <div class="controls-mini">
-            <div class="section-label">Quick Controls</div>
+            <div class="section-label">Quick Notes</div>
             <div class="ctrl-grid">
+              <span><strong>Auto-Heal</strong> ON</span>
               <span><kbd>WASD</kbd> Move</span>
-              <span><kbd>LMB</kbd> Shoot</span>
-              <span><kbd>C</kbd>/<kbd>Shift</kbd> Crouch</span>
-              <span><kbd>F</kbd>/<kbd>RMB</kbd> Melee</span>
-              <span><kbd>R</kbd> Reload</span>
-              <span><kbd>1-3</kbd> Guns</span>
-              <span><kbd>E</kbd> Swap Gun</span>
-              <span><kbd>H</kbd>/<kbd>4</kbd> Heal</span>
               <span><kbd>G</kbd> Grenade</span>
-              <span><kbd>M</kbd>/<kbd>Q</kbd> Molotov</span>
+              <span><kbd>M</kbd>/<kbd>Q</kbd> <span id="lobbyThrowLabel">LN2</span></span>
+              <span><kbd>F</kbd>/<kbd>RMB</kbd> Melee</span>
               <span><kbd>T</kbd> Taunt</span>
             </div>
           </div>
@@ -146,12 +249,109 @@
 
       <div class="lobby-footer">
         <div class="lobby-left-btns">
-          <button id="btnLobbyChangeChar" class="btn btn-secondary">Change Character</button>
+          <button id="btnLobbyLeave" class="btn btn-ghost">← Menu</button>
+          <button id="btnLobbyChangeChar" class="btn btn-secondary">Character</button>
+          <button id="btnLobbySettings" class="btn btn-ghost">⚙</button>
           <button id="btnToggleReady" class="btn btn-ghost">Ready ✓</button>
         </div>
         <button id="btnStartMatch" class="btn btn-primary btn-lg">🔥 START MATCH</button>
       </div>
     </div>
+  </div>
+
+  <!-- ===== SETTINGS MODAL ===== -->
+  <div id="modalSettings" class="screen-overlay modal-top">
+    <div class="comic-card card-settings">
+      <div class="char-header">
+        <div>
+          <div class="badge-top">PREFERENCES</div>
+          <h2>Settings</h2>
+        </div>
+        <button id="btnCloseSettings" class="btn btn-ghost btn-sm">✕ Close</button>
+      </div>
+
+      <div class="settings-grid">
+        <div class="settings-section">
+          <div class="section-label">Audio</div>
+          <label class="setting-row">
+            <span>Master Volume: <strong id="setVolVal">75%</strong></span>
+            <input id="setVolume" type="range" min="0" max="100" step="5" value="75" />
+          </label>
+          <label class="setting-row toggle-row">
+            <span>Mute All Sound</span>
+            <input id="setMuted" type="checkbox" />
+          </label>
+          <label class="setting-row toggle-row">
+            <span>Character Meme Voices</span>
+            <input id="setVoices" type="checkbox" checked />
+          </label>
+        </div>
+
+        <div class="settings-section">
+          <div class="section-label">Controls &amp; Feel</div>
+          <label class="setting-row">
+            <span>Joystick Sensitivity: <strong id="setSensVal">1.0x</strong></span>
+            <input id="setSensitivity" type="range" min="0.4" max="2.2" step="0.1" value="1.0" />
+          </label>
+          <label class="setting-row">
+            <span>Fire Button Style</span>
+            <select id="setFireMode" class="comic-select">
+              <option value="combined">Combined (Aim + Auto-Fire Stick)</option>
+              <option value="separate">Separate (Aim Stick + Fire Button)</option>
+            </select>
+          </label>
+          <label class="setting-row">
+            <span>Button / Joystick Size: <strong id="setSizeVal">1.0x</strong></span>
+            <input id="setControlSize" type="range" min="0.75" max="1.4" step="0.05" value="1.0" />
+          </label>
+          <label class="setting-row">
+            <span>Control Layout</span>
+            <select id="setLayoutPreset" class="comic-select">
+              <option value="default">Default</option>
+              <option value="wide">Wide (Thumbed Corners)</option>
+              <option value="compact">Compact</option>
+              <option value="custom">Custom (Dragged)</option>
+            </select>
+          </label>
+          <div class="settings-btn-row">
+            <button id="btnCustomizeLayout" type="button" class="btn btn-secondary btn-sm">✋ Customize Layout</button>
+            <button id="btnResetLayout" type="button" class="btn btn-ghost btn-sm">Reset Layout</button>
+          </div>
+          <label class="setting-row">
+            <span>Touch Joysticks</span>
+            <select id="setTouchMode" class="comic-select">
+              <option value="auto">Auto (Mobile Only)</option>
+              <option value="on">Always Show</option>
+              <option value="off">Off (PC Keyboard)</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="settings-section">
+          <div class="section-label">Winter Theme</div>
+          <label class="setting-row toggle-row">
+            <span>Santa Hats on Characters</span>
+            <input id="setSantaHats" type="checkbox" checked />
+          </label>
+          <label class="setting-row toggle-row">
+            <span>Falling Snow Effect</span>
+            <input id="setSnowfall" type="checkbox" checked />
+          </label>
+        </div>
+      </div>
+
+      <div class="settings-footer">
+        <button id="btnResetAllSettings" type="button" class="btn btn-ghost btn-sm">Reset Defaults</button>
+        <button id="btnSaveSettings" type="button" class="btn btn-primary btn-sm">Done ✓</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== LAYOUT DRAG EDITOR BAR ===== -->
+  <div id="layoutEditBar" class="layout-edit-bar hidden">
+    <span>✋ Drag joysticks &amp; buttons where you want them!</span>
+    <button id="btnLayoutReset" class="btn btn-ghost btn-sm" type="button">Reset</button>
+    <button id="btnLayoutDone" class="btn btn-primary btn-sm" type="button">Save Layout ✓</button>
   </div>
 
   <!-- ===== IN-GAME HUD ===== -->
@@ -168,11 +368,33 @@
       <div id="killFeed" class="kill-feed"></div>
 
       <div class="hud-top-right">
-        <button id="btnTouchToggle" class="hud-icon-btn" title="Toggle Touch Joysticks">🎮</button>
+        <button id="btnHudSettings" class="hud-icon-btn" title="Settings">⚙</button>
         <button id="btnFullscreen" class="hud-icon-btn" title="Fullscreen">⛶</button>
         <button id="btnMute" class="hud-icon-btn" title="Toggle Sound">🔊</button>
         <button id="btnHelp" class="hud-icon-btn" title="Controls">?</button>
         <button id="btnLeaveMatch" class="hud-icon-btn" title="Back to Lobby">✕</button>
+      </div>
+    </div>
+
+    <!-- Health & Armor (direct child of #gameHud so position:fixed ALWAYS stays visible on mobile!) -->
+    <div class="vitals-panel">
+      <div class="vital-row">
+        <span class="vital-icon">🛡</span>
+        <div class="bar-track armor-track">
+          <div id="hudArmorBar" class="bar-fill armor-fill" style="width:25%"></div>
+        </div>
+        <span id="hudArmorVal" class="vital-num">25</span>
+      </div>
+      <div class="vital-row">
+        <span class="vital-icon">❤</span>
+        <div class="bar-track hp-track">
+          <div id="hudHpBar" class="bar-fill hp-fill" style="width:100%"></div>
+        </div>
+        <span id="hudHpVal" class="vital-num">100</span>
+      </div>
+      <div class="ammo-readout">
+        <span id="hudWeaponName">Glock-18</span>
+        <span id="hudAmmo"><strong id="hudAmmoMag">15</strong>/<span id="hudAmmoRes">∞</span></span>
       </div>
     </div>
 
@@ -181,12 +403,12 @@
       <strong>Controls</strong>
       <div><kbd>WASD</kbd> / Arrows: Move</div>
       <div><kbd>Mouse</kbd> + <kbd>LMB</kbd> / <kbd>Space</kbd>: Aim &amp; Shoot</div>
-      <div><kbd>C</kbd> / <kbd>Ctrl</kbd> / <kbd>Shift</kbd>: Crouch (sneaky + steady)</div>
+      <div><kbd>C</kbd> / <kbd>Ctrl</kbd> / <kbd>Shift</kbd>: Crouch</div>
       <div><kbd>F</kbd> / <kbd>V</kbd> / <kbd>RMB</kbd>: Vettukathi Melee</div>
       <div><kbd>R</kbd>: Reload • <kbd>E</kbd>: Swap ground weapon</div>
       <div><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> / Scroll: Switch guns</div>
-      <div><kbd>H</kbd> / <kbd>4</kbd>: Heal (Chaya / Medkit)</div>
-      <div><kbd>G</kbd>: Grenade • <kbd>M</kbd>/<kbd>Q</kbd>: Molotov</div>
+      <div><strong>Auto-Heal:</strong> Drinks Chaya / Medkit automatically!</div>
+      <div><kbd>G</kbd>: Grenade • <kbd>M</kbd>/<kbd>Q</kbd>: Molotov / LN2</div>
       <div><kbd>T</kbd>: Meme Taunt (voice + bubble!)</div>
     </div>
 
@@ -204,41 +426,17 @@
       </div>
     </div>
 
-    <!-- Bottom bar -->
+    <!-- Bottom bar (weapons + throwables — NO vitals-panel inside transform!) -->
     <div class="hud-bottom">
-      <!-- Health & Armor -->
-      <div class="vitals-panel">
-        <div class="vital-row">
-          <span class="vital-icon">🛡</span>
-          <div class="bar-track armor-track">
-            <div id="hudArmorBar" class="bar-fill armor-fill" style="width:25%"></div>
-          </div>
-          <span id="hudArmorVal" class="vital-num">25</span>
-        </div>
-        <div class="vital-row">
-          <span class="vital-icon">❤</span>
-          <div class="bar-track hp-track">
-            <div id="hudHpBar" class="bar-fill hp-fill" style="width:100%"></div>
-          </div>
-          <span id="hudHpVal" class="vital-num">100</span>
-        </div>
-        <div class="ammo-readout">
-          <span id="hudWeaponName">Glock-18</span>
-          <span id="hudAmmo"><strong id="hudAmmoMag">15</strong>/<span id="hudAmmoRes">∞</span></span>
-        </div>
-      </div>
-
-      <!-- Weapon slots -->
       <div class="slots-panel">
         <div id="slot0" class="w-slot" data-slot="0"><span class="slot-key">1</span><img alt="" /><span class="slot-lbl">-</span></div>
         <div id="slot1" class="w-slot" data-slot="1"><span class="slot-key">2</span><img alt="" /><span class="slot-lbl">-</span></div>
         <div id="slot2" class="w-slot active" data-slot="2"><span class="slot-key">3</span><img alt="" /><span class="slot-lbl">Glock</span></div>
       </div>
 
-      <!-- Throwables & Heals -->
       <div class="items-panel">
-        <button id="btnHeal" class="item-slot" title="Heal [H/4]">
-          <span class="slot-key">H</span>
+        <button id="btnHeal" class="item-slot heal-slot" title="Auto-Heal (Chaya / Medkit)">
+          <span class="slot-key auto-tag">AUTO</span>
           <img src="/assets/weapons/chaya.svg" alt="Heal" />
           <span id="hudHealCount" class="item-count">2</span>
         </button>
@@ -247,9 +445,9 @@
           <img src="/assets/weapons/grenade.svg" alt="Grenade" />
           <span id="hudGrenadeCount" class="item-count">1</span>
         </button>
-        <button id="btnMolotov" class="item-slot" title="Molotov [M/Q]">
+        <button id="btnMolotov" class="item-slot" title="Molotov / Liquid Nitrogen [M/Q]">
           <span class="slot-key">M</span>
-          <img src="/assets/weapons/molotov.svg" alt="Molotov" />
+          <img id="hudMolotovImg" src="/assets/weapons/molotov.svg" alt="Molotov" />
           <span id="hudMolotovCount" class="item-count">1</span>
         </button>
         <button id="btnTaunt" class="item-slot taunt-slot" title="Meme Taunt [T]">
@@ -264,29 +462,24 @@
     <div id="lowHpVignette" class="low-hp-vignette hidden"></div>
     <div id="hitFlashVignette" class="hit-flash-vignette hidden"></div>
 
-    <!-- ===== MOBILE DUAL JOYSTICKS (Mini Militia style) ===== -->
+    <!-- ===== MOBILE CONTROLS (Fixed, multi-touch isolated!) ===== -->
     <div id="mobileControls" class="mobile-controls hidden">
-      <div id="joyMoveZone" class="joy-zone joy-left">
-        <div id="joyMoveBase" class="joy-base">
-          <span class="joy-label">MOVE</span>
-          <div id="joyMoveKnob" class="joy-knob"></div>
-        </div>
+      <div id="joyMoveBase" class="joy-base joy-move-base">
+        <span class="joy-label">MOVE</span>
+        <div id="joyMoveKnob" class="joy-knob"></div>
       </div>
 
-      <div id="joyAimZone" class="joy-zone joy-right">
-        <div id="joyAimBase" class="joy-base joy-aim-base">
-          <div class="joy-fire-ring"></div>
-          <span class="joy-label">AIM / FIRE</span>
-          <div id="joyAimKnob" class="joy-knob joy-aim-knob"></div>
-        </div>
+      <div id="joyAimBase" class="joy-base joy-aim-base">
+        <div id="joyAimFireRing" class="joy-fire-ring"></div>
+        <span id="joyAimLabel" class="joy-label">AIM / FIRE</span>
+        <div id="joyAimKnob" class="joy-knob joy-aim-knob"></div>
       </div>
 
-      <div class="mobile-action-cluster">
-        <button id="btnMobSwap" class="mob-btn mob-swap hidden" type="button">⇄<span>SWAP</span></button>
-        <button id="btnMobCrouch" class="mob-btn" type="button">⬇<span>CROUCH</span></button>
-        <button id="btnMobReload" class="mob-btn" type="button">↻<span>RELOAD</span></button>
-        <button id="btnMobMelee" class="mob-btn mob-melee" type="button">⚔<span>MELEE</span></button>
-      </div>
+      <button id="btnMobFire" class="mob-btn mob-fire hidden" type="button">🔥<span>FIRE</span></button>
+      <button id="btnMobSwap" class="mob-btn mob-swap hidden" type="button">⇄<span>SWAP</span></button>
+      <button id="btnMobCrouch" class="mob-btn mob-crouch" type="button">⬇<span>CROUCH</span></button>
+      <button id="btnMobReload" class="mob-btn mob-reload" type="button">↻<span>RELOAD</span></button>
+      <button id="btnMobMelee" class="mob-btn mob-melee" type="button">⚔<span>MELEE</span></button>
     </div>
   </div>
 
@@ -326,12 +519,13 @@
     </div>
   </div>
 
-  <script src="/js/net.js?v=4"></script>
-  <script src="/js/audio.js?v=4"></script>
-  <script src="/js/sprites.js?v=4"></script>
-  <script src="/js/input.js?v=4"></script>
-  <script src="/js/mobile.js?v=6"></script>
-  <script src="/js/renderer.js?v=6"></script>
-  <script src="/js/main.js?v=6"></script>
+  <script src="/js/settings.js?v=7"></script>
+  <script src="/js/net.js?v=7"></script>
+  <script src="/js/audio.js?v=7"></script>
+  <script src="/js/sprites.js?v=7"></script>
+  <script src="/js/input.js?v=7"></script>
+  <script src="/js/mobile.js?v=7"></script>
+  <script src="/js/renderer.js?v=7"></script>
+  <script src="/js/main.js?v=7"></script>
 </body>
 </html>
